@@ -1,0 +1,17 @@
+# Environment files
+backend/.env
+ui/.env
+
+# Node modules
+backend/node_modules/
+ui/node_modules/
+
+# Uploads (optional)
+backend/uploads/
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
