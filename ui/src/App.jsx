@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
-import CreateRoom from "./pages/CreateRoom/CreateRoom";
-import JoinRoom from "./pages/JoinRoom/JoinRoom";
-import WatchRoom from "./pages/WatchRoom/WatchRoom";
+import CreateRoom from "./pages/createRoom/createRoom";
+import JoinRoom from "./pages/joinRoom/joinRoom";
+import WatchRoom from "./pages/watchRoom/watchRoom";
 
 function Home() {
   const navigate = useNavigate();
