@@ -38,6 +38,7 @@ const setupWatchRoomSocket = (io) => {
           videoType,
           currentTime: 0,
           isPlaying: false,
+          memberControl: false,
           members: [socket.id],
         };
 
@@ -82,6 +83,7 @@ const setupWatchRoomSocket = (io) => {
         isPlaying: room.isPlaying,
         isAdmin: room.adminSocketId === socket.id,
         memberCount: room.members.length,
+        memberControl: room.memberControl,
       });
 
       io.to(roomId).emit("member-count", {
@@ -95,12 +97,18 @@ const setupWatchRoomSocket = (io) => {
     socket.on("admin-play", ({ roomId, currentTime }) => {
       const room = rooms[roomId];
 
-      if (!room || room.adminSocketId !== socket.id) return;
+      if (!room || (
+        room.adminSocketId !== socket.id &&
+        !room.memberControl
+      )) return;
+      // if (!room || room.adminSocketId !== socket.id) return;
 
       room.currentTime = currentTime;
       room.isPlaying = true;
 
+      // socket.to(roomId).emit("sync-pause", { currentTime });
       io.to(roomId).emit("sync-play", { currentTime });
+
 
       emitRoomList(io);
     });
@@ -109,7 +117,11 @@ const setupWatchRoomSocket = (io) => {
     socket.on("admin-pause", ({ roomId, currentTime }) => {
       const room = rooms[roomId];
 
-      if (!room || room.adminSocketId !== socket.id) return;
+      // if (!room || room.adminSocketId !== socket.id) return;
+      if (!room || (
+        room.adminSocketId !== socket.id &&
+        !room.memberControl
+      )) return;
 
       room.currentTime = currentTime;
       room.isPlaying = false;
@@ -119,11 +131,30 @@ const setupWatchRoomSocket = (io) => {
       emitRoomList(io);
     });
 
+    socket.on("toggle-member-control", ({ roomId, allow }) => {
+      const room = rooms[roomId];
+
+      if (!room) return;
+
+      // Only admin can change this setting
+      if (room.adminSocketId !== socket.id) return;
+
+      room.memberControl = allow;
+
+      io.to(roomId).emit("member-control-updated", {
+        allow,
+      });
+    });
+
     // Seek
     socket.on("admin-seek", ({ roomId, currentTime }) => {
       const room = rooms[roomId];
 
-      if (!room || room.adminSocketId !== socket.id) return;
+      if (!room || (
+        room.adminSocketId !== socket.id &&
+        !room.memberControl
+      )) return;
+      // if (!room || room.adminSocketId !== socket.id) return;
 
       room.currentTime = currentTime;
 

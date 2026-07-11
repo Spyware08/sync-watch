@@ -224,7 +224,7 @@ function JoinRoom() {
                 value={roomId}
                 onChange={(e) => setRoomId(e.target.value)}
                 placeholder="Enter Room Code"
-                className="mt-8 w-full rounded-xl border border-slate-700 bg-black px-5 py-4 text-lg tracking-widest uppercase outline-none transition focus:border-red-500"
+                className="mt-8 w-full rounded-xl border border-slate-700 bg-black px-5 py-4 text-lg tracking-widest  outline-none transition focus:border-red-500"
               />
 
               {error && (
