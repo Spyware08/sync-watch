@@ -1,33 +1,58 @@
 const rooms = {};
 
+const emitRoomList = (io) => {
+  const roomList = Object.keys(rooms).map((roomId) => ({
+    roomId,
+    videoUrl: rooms[roomId].videoUrl,
+    videoType: rooms[roomId].videoType,
+    memberCount: rooms[roomId].members.length,
+    isPlaying: rooms[roomId].isPlaying,
+    isFull: rooms[roomId].members.length >= 4,
+  }));
+
+  io.emit("room-list", roomList);
+};
+
 const setupWatchRoomSocket = (io) => {
   io.on("connection", (socket) => {
     console.log("User connected:", socket.id);
 
-    socket.on("create-room", ({ roomId, videoUrl = "", videoType = "cloudinary" }) => {
-      if (rooms[roomId]) {
-        return socket.emit("room-error", {
-          message: "Room already exists",
-        });
-      }
-
-      rooms[roomId] = {
-        adminSocketId: socket.id,
-        videoUrl,
-        videoType,
-        currentTime: 0,
-        isPlaying: false,
-        members: [socket.id],
-      };
-
-      socket.join(roomId);
-
-      socket.emit("room-created", {
-        roomId,
-        room: rooms[roomId],
-      });
+    // Send all available rooms
+    socket.on("get-rooms", () => {
+      emitRoomList(io);
     });
 
+    // Create Room
+    socket.on(
+      "create-room",
+      ({ roomId, videoUrl = "", videoType = "cloudinary" }) => {
+        if (rooms[roomId]) {
+          return socket.emit("room-error", {
+            message: "Room already exists",
+          });
+        }
+
+        rooms[roomId] = {
+          adminSocketId: socket.id,
+          videoUrl,
+          videoType,
+          currentTime: 0,
+          isPlaying: false,
+          members: [socket.id],
+        };
+
+        socket.join(roomId);
+
+        emitRoomList(io);
+
+        socket.emit("room-created", {
+          roomId,
+          room: rooms[roomId],
+        });
+      }
+    );
+
+    // Join Room
     socket.on("join-room", ({ roomId }) => {
       const room = rooms[roomId];
 
@@ -58,20 +83,15 @@ const setupWatchRoomSocket = (io) => {
         isAdmin: room.adminSocketId === socket.id,
         memberCount: room.members.length,
       });
-      // socket.emit("room-state", {
-      //   roomId,
-      //   videoUrl: room.videoUrl,
-      //   currentTime: room.currentTime,
-      //   isPlaying: room.isPlaying,
-      //   isAdmin: room.adminSocketId === socket.id,
-      //   memberCount: room.members.length,
-      // });
 
       io.to(roomId).emit("member-count", {
         count: room.members.length,
       });
+
+      emitRoomList(io);
     });
 
+    // Play
     socket.on("admin-play", ({ roomId, currentTime }) => {
       const room = rooms[roomId];
 
@@ -81,8 +101,11 @@ const setupWatchRoomSocket = (io) => {
       room.isPlaying = true;
 
       io.to(roomId).emit("sync-play", { currentTime });
+
+      emitRoomList(io);
     });
 
+    // Pause
     socket.on("admin-pause", ({ roomId, currentTime }) => {
       const room = rooms[roomId];
 
@@ -92,8 +115,11 @@ const setupWatchRoomSocket = (io) => {
       room.isPlaying = false;
 
       io.to(roomId).emit("sync-pause", { currentTime });
+
+      emitRoomList(io);
     });
 
+    // Seek
     socket.on("admin-seek", ({ roomId, currentTime }) => {
       const room = rooms[roomId];
 
@@ -104,6 +130,7 @@ const setupWatchRoomSocket = (io) => {
       io.to(roomId).emit("sync-seek", { currentTime });
     });
 
+    // Time Update
     socket.on("admin-time-update", ({ roomId, currentTime }) => {
       const room = rooms[roomId];
 
@@ -114,21 +141,24 @@ const setupWatchRoomSocket = (io) => {
       socket.to(roomId).emit("sync-time-update", { currentTime });
     });
 
+    // Leave Room
     socket.on("leave-room", ({ roomId }) => {
       const room = rooms[roomId];
+
       if (!room) return;
 
       room.members = room.members.filter((id) => id !== socket.id);
+
       socket.leave(roomId);
 
       io.to(roomId).emit("member-count", {
         count: room.members.length,
       });
+
+      emitRoomList(io);
     });
 
-
-
-
+    // Disconnect
     socket.on("disconnect", () => {
       Object.keys(rooms).forEach((roomId) => {
         const room = rooms[roomId];
@@ -143,15 +173,19 @@ const setupWatchRoomSocket = (io) => {
           });
 
           delete rooms[roomId];
+
+          emitRoomList(io);
+
           return;
         }
 
         io.to(roomId).emit("member-count", {
           count: room.members.length,
         });
+
+        emitRoomList(io);
       });
     });
-
   });
 };
 

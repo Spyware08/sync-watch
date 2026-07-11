@@ -95,8 +95,8 @@ function CreateRoom() {
   };
 
   return (
-    <main className="min-h-screen bg-slate-950 px-6 py-10 text-white">
-      <div className="mx-auto max-w-3xl rounded-2xl border border-slate-800 bg-slate-900 p-6">
+    <main className="min-h-screen  bg-black px-6 py-10 text-white">
+      <div className="mx-auto max-w-3xl rounded-2xl border  border-zinc-800 p-6">
         <h1 className="text-3xl font-bold">Create Watch Room</h1>
 
         <label className="mt-6 block text-sm font-medium">Room Name</label>
@@ -105,7 +105,7 @@ function CreateRoom() {
           value={roomId}
           onChange={(event) => setRoomId(event.target.value)}
           placeholder="Example: movie-night"
-          className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 outline-none focus:border-blue-500"
+          className="mt-2 w-full rounded-lg border border-red-5 00 bg-slate-950 px-4 py-3 outline-none focus:border-blue-500"
         />
 
         <div className="mt-6">
@@ -161,7 +161,7 @@ function CreateRoom() {
                   type="button"
                   onClick={handleUpload}
                   disabled={loading}
-                  className="rounded-lg bg-violet-600 px-5 py-2 font-semibold hover:bg-violet-500 disabled:opacity-60"
+                  className="rounded-lg bg-red-600 px-5 py-2 font-semibold hover:bg-red-500 disabled:opacity-60"
                 >
                   {loading ? "Uploading..." : "Upload"}
                 </button>
@@ -190,7 +190,7 @@ function CreateRoom() {
                           setError("");
                         }}
                         className={`rounded-xl border p-4 text-left transition ${isSelected
-                          ? "border-blue-500 bg-blue-500/10"
+                          ? "border-red-500 bg-red-500/10"
                           : "border-slate-700 bg-slate-950 hover:border-slate-500"
                           }`}
                       >
@@ -201,7 +201,7 @@ function CreateRoom() {
                         </p>
 
                         {isSelected && (
-                          <p className="mt-3 text-sm font-medium text-blue-400">
+                          <p className="mt-3 text-sm font-medium text-red-400">
                             Selected
                           </p>
                         )}
@@ -236,7 +236,7 @@ function CreateRoom() {
         <button
           type="button"
           onClick={handleCreateRoom}
-          className="mt-6 w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold hover:bg-blue-500"
+          className="mt-6 w-full rounded-lg bg-red-600 px-4 py-3 font-semibold hover:bg-red-500"
         >
           Create Room
         </button>

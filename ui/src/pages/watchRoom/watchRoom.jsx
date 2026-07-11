@@ -272,73 +272,144 @@ function WatchRoom() {
   console.log("youtubeVideoId", youtubeVideoId);
 
   return (
-    <main className="min-h-screen bg-slate-950 px-6 py-10 text-white">
-      <div className="mx-auto max-w-5xl">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Watch Room: {roomId}</h1>
+    <main className="min-h-screen bg-black text-white">
+      <div className="mx-auto max-w-7xl px-8 py-10">
 
-            <p className="mt-1 text-sm text-slate-400">
-              Members: {memberCount}/4
+        {/* Header */}
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-5">
+
+          <div>
+            <h1 className="text-4xl font-extrabold tracking-tight">
+              Watch Room
+            </h1>
+
+            <p className="mt-2 text-slate-400">
+              Enjoy synchronized playback with your friends.
             </p>
           </div>
 
-          <span className="rounded-full bg-slate-800 px-3 py-1 text-sm">
-            {isAdmin ? "Admin" : "Member"}
-          </span>
+          <div className="flex gap-3">
+
+            <span className="rounded-full border border-red-600 bg-red-950/40 px-5 py-2 text-sm font-semibold text-red-400">
+              Room : {roomId}
+            </span>
+
+            <span
+              className={`rounded-full px-5 py-2 text-sm font-semibold ${isAdmin
+                  ? "bg-red-600 text-white"
+                  : "bg-slate-800 text-slate-300"
+                }`}
+            >
+              {isAdmin ? "Admin" : "Member"}
+            </span>
+
+          </div>
         </div>
 
-        <div className="mt-6 overflow-hidden rounded-2xl bg-black">
-          {!videoUrl ? (
-            <div className="flex aspect-video items-center justify-center text-slate-400">
-              Loading video...
+        {/* Main Card */}
+
+        <div className="overflow-hidden rounded-3xl border border-slate-800 bg-[#0d0d10] shadow-2xl">
+
+          {/* Top Bar */}
+
+          <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+
+            <div className="flex items-center gap-3">
+
+              <span className="h-3 w-3 rounded-full bg-red-500"></span>
+              <span className="h-3 w-3 rounded-full bg-yellow-500"></span>
+              <span className="h-3 w-3 rounded-full bg-green-500"></span>
+
+              <span className="ml-4 text-slate-300">
+                SyncWatch Room
+              </span>
+
             </div>
-          ) : videoType === "youtube" ? (
-            youtubeVideoId ? (
-              <YouTube
-                videoId={youtubeVideoId}
-                onReady={handleYouTubeReady}
-                onStateChange={handleYouTubeStateChange}
-                opts={{
-                  width: "100%",
-                  height: "500",
-                  playerVars: {
-                    autoplay: 0,
-                    controls: isAdmin ? 1 : 0,
-                    rel: 0,
-                  },
-                }}
-                className="aspect-video w-full"
-              />
-            ) : (
-              <div className="flex aspect-video items-center justify-center text-red-400">
-                Invalid YouTube link
+
+            <div className="rounded-full bg-slate-900 px-4 py-1 text-sm text-slate-400">
+              👥 {memberCount}/4 Members
+            </div>
+
+          </div>
+
+          {/* Video */}
+
+          <div className="bg-black">
+
+            {!videoUrl ? (
+              <div className="flex aspect-video items-center justify-center text-slate-400">
+                Loading video...
               </div>
-            )
-          ) : (
-            <video
-              ref={playerRef}
-              src={videoUrl}
-              controls={isAdmin}
-              muted
-              preload="auto"
-              onLoadedMetadata={handleCloudinaryLoadedMetadata}
-              onPlay={handleAdminPlay}
-              onPause={handleAdminPause}
-              onSeeked={handleAdminSeek}
-              onError={(event) => {
-                console.log("Cloudinary video error:", event.currentTarget.error);
-              }}
-              className="aspect-video w-full"
-            />
-          )}
+            ) : videoType === "youtube" ? (
+              youtubeVideoId ? (
+                <YouTube
+                  videoId={youtubeVideoId}
+                  onReady={handleYouTubeReady}
+                  onStateChange={handleYouTubeStateChange}
+                  opts={{
+                    width: "100%",
+                    height: "700",
+                    playerVars: {
+                      autoplay: 0,
+                      controls: isAdmin ? 1 : 0,
+                      rel: 0,
+                    },
+                  }}
+                  className="aspect-video w-full"
+                />
+              ) : (
+                <div className="flex aspect-video items-center justify-center text-red-500">
+                  Invalid YouTube Link
+                </div>
+              )
+            ) : (
+              <video
+                ref={playerRef}
+                src={videoUrl}
+                controls={isAdmin}
+                muted
+                preload="auto"
+                onLoadedMetadata={handleCloudinaryLoadedMetadata}
+                onPlay={handleAdminPlay}
+                onPause={handleAdminPause}
+                onSeeked={handleAdminSeek}
+                className="aspect-video w-full bg-black"
+              />
+            )}
+
+          </div>
+
+          {/* Footer */}
+
+          <div className="flex flex-wrap items-center justify-between border-t border-slate-800 px-6 py-4">
+
+            <div className="flex gap-4 text-sm text-slate-400">
+
+              <span>🎬 SyncWatch</span>
+
+              <span>
+                {videoType === "youtube"
+                  ? "YouTube"
+                  : "Cloudinary Video"}
+              </span>
+
+            </div>
+
+            <div className="rounded-full bg-red-600 px-4 py-1 text-sm font-semibold">
+              LIVE
+            </div>
+
+          </div>
+
         </div>
 
         {!isAdmin && (
-          <p className="mt-3 text-sm text-yellow-300">
-            If the video does not start automatically, tap the video once on this device. Browser autoplay rules can block playback until the user interacts with the page.
-          </p>
+          <div className="mt-6 rounded-xl border border-yellow-700 bg-yellow-900/20 p-4 text-yellow-300">
+            Browser autoplay restrictions may prevent the video from starting
+            automatically. Click once anywhere on the video if it doesn't begin.
+          </div>
         )}
+
       </div>
     </main>
   );
