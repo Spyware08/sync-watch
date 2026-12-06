@@ -9,17 +9,15 @@ import {
   Loader2,
   LogOut,
   Maximize,
+  ShieldCheck,
+  ShieldOff,
   Users,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import socket from "../../api/socket";
-<<<<<<< HEAD
 import { getYouTubeVideoId } from "../../utils/youtube";
-=======
-import { useNavigate } from "react-router-dom";
->>>>>>> f703ce6279be561f906719b0651cdc51997588a4
 
 function WatchRoom() {
   const { roomId } = useParams();
@@ -28,15 +26,12 @@ function WatchRoom() {
   // For Cloudinary: HTML video element
   // For YouTube: YouTube player instance
   const playerRef = useRef(null);
-<<<<<<< HEAD
   const videoContainerRef = useRef(null);
-=======
-  const navigate = useNavigate();
->>>>>>> f703ce6279be561f906719b0651cdc51997588a4
 
   const [videoUrl, setVideoUrl] = useState("");
   const [videoType, setVideoType] = useState("cloudinary");
   const [isAdmin, setIsAdmin] = useState(false);
+  const [controlAllow, setControlAllow] = useState(false);
   const [memberCount, setMemberCount] = useState(1);
   const [roomError, setRoomError] = useState("");
   const [copied, setCopied] = useState(false);
@@ -58,21 +53,10 @@ function WatchRoom() {
     if (syncTimeoutRef.current) {
       clearTimeout(syncTimeoutRef.current);
     }
-<<<<<<< HEAD
     syncTimeoutRef.current = setTimeout(() => {
       isSyncingRef.current = false;
     }, 500);
   }, []);
-=======
-  };
-  const handleLeaveRoom = () => {
-
-    socket.disconnect();
-
-
-    navigate("/");
-  };
->>>>>>> f703ce6279be561f906719b0651cdc51997588a4
 
   const getCurrentTime = useCallback(() => {
     const player = playerRef.current;
@@ -148,19 +132,9 @@ function WatchRoom() {
     socket.emit("join-room", { roomId });
 
     const handleRoomState = (room) => {
-<<<<<<< HEAD
       const nextVideoType = room.videoType || "cloudinary";
       videoTypeRef.current = nextVideoType;
       roomVideoStateRef.current = {
-=======
-      setVideoUrl(room.videoUrl);
-      setVideoType(room.videoType || "cloudinary");
-      setIsAdmin(room.isAdmin);
-      setMemberCount(room.memberCount || 1);
-      setControlAllow(room.memberControl || false);
-
-      setRoomVideoState({
->>>>>>> f703ce6279be561f906719b0651cdc51997588a4
         currentTime: room.currentTime || 0,
         isPlaying: room.isPlaying || false,
       };
@@ -169,6 +143,7 @@ function WatchRoom() {
       setVideoUrl(room.videoUrl || "");
       setVideoType(nextVideoType);
       setIsAdmin(Boolean(room.isAdmin));
+      setControlAllow(Boolean(room.memberControl));
       setMemberCount(room.memberCount || 1);
     };
 
@@ -199,6 +174,10 @@ function WatchRoom() {
     };
 
     const handleSyncTimeUpdate = ({ currentTime }) => {
+      roomVideoStateRef.current = {
+        ...roomVideoStateRef.current,
+        currentTime,
+      };
       const player = playerRef.current;
       if (!player) return;
 
@@ -218,17 +197,16 @@ function WatchRoom() {
     };
 
     const handleRoomClosed = ({ message }) => {
-<<<<<<< HEAD
       closedByServer = true;
       setRoomError(message || "Room was closed by the host.");
-=======
-      alert(message);
-
-      navigate("/");
     };
+
     const handleMemberControlUpdated = ({ allow }) => {
-      setControlAllow(allow);
->>>>>>> f703ce6279be561f906719b0651cdc51997588a4
+      roomVideoStateRef.current = {
+        ...roomVideoStateRef.current,
+        currentTime: getCurrentTime(),
+      };
+      setControlAllow(Boolean(allow));
     };
 
     socket.on("room-state", handleRoomState);
@@ -237,12 +215,9 @@ function WatchRoom() {
     socket.on("sync-seek", handleSyncSeek);
     socket.on("sync-time-update", handleSyncTimeUpdate);
     socket.on("member-count", handleMemberCount);
-<<<<<<< HEAD
     socket.on("room-error", handleRoomError);
-=======
-    socket.on("member-control-updated", handleMemberControlUpdated);
->>>>>>> f703ce6279be561f906719b0651cdc51997588a4
     socket.on("room-closed", handleRoomClosed);
+    socket.on("member-control-updated", handleMemberControlUpdated);
 
     return () => {
       if (syncTimeoutRef.current) {
@@ -315,7 +290,6 @@ function WatchRoom() {
   };
 
   const handleAdminPause = () => {
-
     if ((!isAdmin && !controlAllow) || isSyncingRef.current) return;
 
     socket.emit("admin-pause", {
@@ -325,7 +299,7 @@ function WatchRoom() {
   };
 
   const handleAdminSeek = () => {
-    if (!isAdmin || isSyncingRef.current) return;
+    if ((!isAdmin && !controlAllow) || isSyncingRef.current) return;
 
     socket.emit("admin-seek", {
       roomId,
@@ -355,7 +329,15 @@ function WatchRoom() {
     }
   };
 
-<<<<<<< HEAD
+  const handleToggleMemberControl = () => {
+    if (!isAdmin) return;
+
+    socket.emit("toggle-member-control", {
+      roomId,
+      allow: !controlAllow,
+    });
+  };
+
   const handleCopyRoomCode = async () => {
     try {
       await navigator.clipboard.writeText(roomId);
@@ -391,6 +373,7 @@ function WatchRoom() {
 
   const youtubeVideoId =
     videoType === "youtube" ? getYouTubeVideoId(videoUrl) : "";
+  const canControlPlayback = isAdmin || controlAllow;
 
   return (
     <main className="min-h-screen bg-black text-white">
@@ -468,15 +451,41 @@ function WatchRoom() {
                   {memberCount}/4 Watching
                 </span>
 
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={handleToggleMemberControl}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition sm:px-3.5 sm:py-1.5 sm:text-sm ${
+                      controlAllow
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                        : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-amber-500/50 hover:text-amber-300"
+                    }`}
+                  >
+                    {controlAllow ? (
+                      <>
+                        <ShieldCheck size={14} />
+                        Member Controls: ON
+                      </>
+                    ) : (
+                      <>
+                        <ShieldOff size={14} />
+                        Member Controls: OFF
+                      </>
+                    )}
+                  </button>
+                )}
+
                 <span
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold sm:px-3.5 sm:py-1.5 sm:text-sm ${
                     isAdmin
                       ? "bg-red-600 text-white"
-                      : "border border-zinc-700 bg-zinc-900 text-zinc-300"
+                      : controlAllow
+                        ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : "border border-zinc-700 bg-zinc-900 text-zinc-300"
                   }`}
                 >
                   {isAdmin && <Crown size={13} className="sm:h-[14px] sm:w-[14px]" />}
-                  {isAdmin ? "Host" : "Member"}
+                  {isAdmin ? "Host" : controlAllow ? "Member (Controls)" : "Member"}
                 </span>
               </div>
             </div>
@@ -494,6 +503,7 @@ function WatchRoom() {
               ) : videoType === "youtube" ? (
                 youtubeVideoId ? (
                   <YouTube
+                    key={`${youtubeVideoId}-${canControlPlayback ? "ctrl" : "view"}`}
                     videoId={youtubeVideoId}
                     onReady={handleYouTubeReady}
                     onStateChange={handleYouTubeStateChange}
@@ -502,7 +512,7 @@ function WatchRoom() {
                       height: "100%",
                       playerVars: {
                         autoplay: 0,
-                        controls: isAdmin ? 1 : 0,
+                        controls: canControlPlayback ? 1 : 0,
                         playsinline: 1,
                         rel: 0,
                       },
@@ -519,7 +529,7 @@ function WatchRoom() {
                 <video
                   ref={playerRef}
                   src={videoUrl}
-                  controls={isAdmin}
+                  controls={canControlPlayback}
                   muted={isMuted}
                   playsInline
                   preload="auto"
@@ -542,6 +552,14 @@ function WatchRoom() {
                   <span>
                     You are the host. Play, pause, and seek actions sync to all
                     members.
+                  </span>
+                ) : controlAllow ? (
+                  <span>
+                    Host enabled member controls — play, pause, and seek actions
+                    sync to everyone.
+                    {autoplayBlocked
+                      ? " Browser muted autoplay — click Unmute to hear audio."
+                      : ""}
                   </span>
                 ) : (
                   <span>
@@ -568,7 +586,7 @@ function WatchRoom() {
                     {isMuted ? "Unmute" : "Mute"}
                   </button>
 
-                  {!isAdmin && (
+                  {!canControlPlayback && (
                     <button
                       type="button"
                       onClick={handleFullscreen}
@@ -584,178 +602,6 @@ function WatchRoom() {
           </>
         )}
       </section>
-=======
-  const youtubeVideoId = getYouTubeVideoId(videoUrl);
-  const [controlAllow, setControlAllow] = useState(false);
-
-  return (
-    <main className="min-h-screen bg-black text-white">
-      <div className="mx-auto max-w-7xl px-8 py-10">
-
-        {/* Header */}
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-5">
-
-          <div>
-            <h1 className="text-4xl font-extrabold tracking-tight">
-              Watch Room
-            </h1>
-
-            <p className="mt-2 text-slate-400">
-              Enjoy synchronized playback with your friends.
-            </p>
-          </div>
-
-          <div className="flex gap-3">
-
-            <span className="rounded-full border border-red-600 bg-red-950/40 px-5 py-2 text-sm font-semibold text-red-400">
-              Room : {roomId}
-            </span>
-
-            <span
-              className={`rounded-full px-5 py-2 text-sm font-semibold ${isAdmin
-                ? "bg-red-600 text-white"
-                : controlAllow ? "bg-green-600 text-white"
-                  : "bg-slate-800 text-slate-300"
-                }`}
-            >
-              {isAdmin ? "Admin" : "Member"}
-            </span>
-            {isAdmin && (
-              <>
-                <button
-                  onClick={() => {
-                    socket.emit("toggle-member-control", {
-                      roomId,
-                      allow: !controlAllow,
-                    });
-                  }}
-                  className={`rounded-full px-5 py-2 text-sm font-semibold transition-all duration-300 ${controlAllow
-                    ? "bg-green-600 hover:bg-green-500"
-                    : "bg-yellow-600 hover:bg-yellow-500"
-                    }`}
-                >
-                  {controlAllow
-                    ? "✅ Member Controls ON"
-                    : "🚫 Member Controls OFF"}
-                </button>
-                <button
-                  onClick={handleLeaveRoom}
-                  className="rounded-full bg-red-600 px-5 py-2 text-sm font-semibold text-white transition-all duration-300 hover:bg-red-500"
-                >
-                  Leave Room
-                </button>
-              </>
-            )}
-
-          </div>
-        </div>
-
-        {/* Main Card */}
-
-        <div className="overflow-hidden rounded-3xl border border-slate-800 bg-[#0d0d10] shadow-2xl">
-
-          {/* Top Bar */}
-
-          <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
-
-            <div className="flex items-center gap-3">
-
-              <span className="h-3 w-3 rounded-full bg-red-500"></span>
-              <span className="h-3 w-3 rounded-full bg-yellow-500"></span>
-              <span className="h-3 w-3 rounded-full bg-green-500"></span>
-
-              <span className="ml-4 text-slate-300">
-                SyncWatch Room
-              </span>
-
-            </div>
-
-            <div className="rounded-full bg-slate-900 px-4 py-1 text-sm text-slate-400">
-              👥 {memberCount}/4 Members
-            </div>
-
-          </div>
-
-          {/* Video */}
-
-          <div className="bg-black">
-
-            {!videoUrl ? (
-              <div className="flex aspect-video items-center justify-center text-slate-400">
-                Loading video...
-              </div>
-            ) : videoType === "youtube" ? (
-              youtubeVideoId ? (
-                <YouTube
-                  videoId={youtubeVideoId}
-                  onReady={handleYouTubeReady}
-                  onStateChange={handleYouTubeStateChange}
-                  opts={{
-                    width: "100%",
-                    height: "700",
-                    playerVars: {
-                      autoplay: 0,
-                      controls: isAdmin ? 1 : controlAllow ? 1 : 0,
-                      rel: 0,
-                    },
-                  }}
-                  className="aspect-video w-full"
-                />
-              ) : (
-                <div className="flex aspect-video items-center justify-center text-red-500">
-                  Invalid YouTube Link
-                </div>
-              )
-            ) : (
-              <video
-                ref={playerRef}
-                src={videoUrl}
-                controls={isAdmin || controlAllow}
-                muted
-                preload="auto"
-                onLoadedMetadata={handleCloudinaryLoadedMetadata}
-                onPlay={handleAdminPlay}
-                onPause={handleAdminPause}
-                onSeeked={handleAdminSeek}
-                className="aspect-video w-full bg-black"
-              />
-            )}
-
-          </div>
-
-          {/* Footer */}
-
-          <div className="flex flex-wrap items-center justify-between border-t border-slate-800 px-6 py-4">
-
-            <div className="flex gap-4 text-sm text-slate-400">
-
-              <span>🎬 SyncWatch</span>
-
-              <span>
-                {videoType === "youtube"
-                  ? "YouTube"
-                  : "Cloudinary Video"}
-              </span>
-
-            </div>
-
-            <div className="rounded-full bg-red-600 px-4 py-1 text-sm font-semibold">
-              LIVE
-            </div>
-
-          </div>
-
-        </div>
-
-        {!isAdmin && (
-          <div className="mt-6 rounded-xl border border-yellow-700 bg-yellow-900/20 p-4 text-yellow-300">
-            Browser autoplay restrictions may prevent the video from starting
-            automatically. Click once anywhere on the video if it doesn't begin.
-          </div>
-        )}
-
-      </div>
->>>>>>> f703ce6279be561f906719b0651cdc51997588a4
     </main>
   );
 }

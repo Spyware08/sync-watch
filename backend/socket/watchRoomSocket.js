@@ -1,7 +1,7 @@
 const rooms = {};
 
-const emitRoomList = (io) => {
-  const roomList = Object.keys(rooms).map((roomId) => ({
+const getRoomList = () =>
+  Object.keys(rooms).map((roomId) => ({
     roomId,
     videoUrl: rooms[roomId].videoUrl,
     videoType: rooms[roomId].videoType,
@@ -10,7 +10,8 @@ const emitRoomList = (io) => {
     isFull: rooms[roomId].members.length >= 4,
   }));
 
-  io.emit("room-list", roomList);
+const emitRoomList = (io) => {
+  io.emit("room-list", getRoomList());
 };
 
 const setupWatchRoomSocket = (io) => {
@@ -19,7 +20,7 @@ const setupWatchRoomSocket = (io) => {
 
     // Send all available rooms
     socket.on("get-rooms", () => {
-      emitRoomList(io);
+      socket.emit("room-list", getRoomList());
     });
 
     // Create Room
@@ -181,6 +182,18 @@ const setupWatchRoomSocket = (io) => {
       room.members = room.members.filter((id) => id !== socket.id);
 
       socket.leave(roomId);
+
+      if (room.adminSocketId === socket.id) {
+        io.to(roomId).emit("room-closed", {
+          message: "Host left the room. Room closed.",
+        });
+
+        delete rooms[roomId];
+
+        emitRoomList(io);
+
+        return;
+      }
 
       io.to(roomId).emit("member-count", {
         count: room.members.length,
