@@ -1,19 +1,6 @@
 import { useEffect, useRef } from "react";
 import YouTube from "react-youtube";
-
-function getYouTubeVideoId(url) {
-    try {
-        const parsedUrl = new URL(url);
-
-        if (parsedUrl.hostname.includes("youtu.be")) {
-            return parsedUrl.pathname.slice(1);
-        }
-
-        return parsedUrl.searchParams.get("v");
-    } catch {
-        return "";
-    }
-}
+import { getYouTubeVideoId } from "../../utils/youtube";
 
 function YouTubePlayer({ youtubeUrl, isAdmin, roomId, socket }) {
     const playerRef = useRef(null);
