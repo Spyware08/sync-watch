@@ -14,6 +14,19 @@ const emitRoomList = (io) => {
   io.emit("room-list", getRoomList());
 };
 
+const getVoiceMembersList = (room) =>
+  Object.entries(room.voiceMembers || {}).map(([socketId, info]) => ({
+    socketId,
+    isMuted: Boolean(info.isMuted),
+    isAdmin: room.adminSocketId === socketId,
+  }));
+
+const removeVoiceMember = (io, roomId, room, socketId) => {
+  if (!room?.voiceMembers?.[socketId]) return;
+  delete room.voiceMembers[socketId];
+  io.to(roomId).emit("voice-user-left", { socketId });
+};
+
 const setupWatchRoomSocket = (io) => {
   io.on("connection", (socket) => {
     console.log("User connected:", socket.id);
@@ -41,6 +54,7 @@ const setupWatchRoomSocket = (io) => {
           isPlaying: false,
           memberControl: false,
           members: [socket.id],
+          voiceMembers: {},
         };
 
         socket.join(roomId);
@@ -78,6 +92,7 @@ const setupWatchRoomSocket = (io) => {
 
       socket.emit("room-state", {
         roomId,
+        selfSocketId: socket.id,
         videoUrl: room.videoUrl,
         videoType: room.videoType,
         currentTime: room.currentTime,
@@ -85,6 +100,7 @@ const setupWatchRoomSocket = (io) => {
         isAdmin: room.adminSocketId === socket.id,
         memberCount: room.members.length,
         memberControl: room.memberControl,
+        voiceMembers: getVoiceMembersList(room),
       });
 
       io.to(roomId).emit("member-count", {
@@ -173,11 +189,72 @@ const setupWatchRoomSocket = (io) => {
       socket.to(roomId).emit("sync-time-update", { currentTime });
     });
 
+    // Voice Chat Signaling
+    socket.on("voice-join", ({ roomId, isMuted = false }) => {
+      const room = rooms[roomId];
+
+      if (!room || !room.members.includes(socket.id)) return;
+
+      room.voiceMembers[socket.id] = { isMuted: Boolean(isMuted) };
+
+      const peers = getVoiceMembersList(room).filter(
+        (member) => member.socketId !== socket.id
+      );
+
+      socket.emit("voice-peers", { peers });
+      socket.to(roomId).emit("voice-user-joined", {
+        socketId: socket.id,
+        isMuted: Boolean(isMuted),
+        isAdmin: room.adminSocketId === socket.id,
+      });
+    });
+
+    socket.on("voice-leave", ({ roomId }) => {
+      const room = rooms[roomId];
+      if (!room) return;
+
+      removeVoiceMember(io, roomId, room, socket.id);
+    });
+
+    socket.on("voice-signal", ({ roomId, to, description, candidate }) => {
+      const room = rooms[roomId];
+
+      if (
+        !room ||
+        !to ||
+        !room.members.includes(socket.id) ||
+        !room.members.includes(to)
+      ) {
+        return;
+      }
+
+      io.to(to).emit("voice-signal", {
+        from: socket.id,
+        description,
+        candidate,
+      });
+    });
+
+    socket.on("voice-toggle-mute", ({ roomId, isMuted }) => {
+      const room = rooms[roomId];
+
+      if (!room || !room.voiceMembers?.[socket.id]) return;
+
+      room.voiceMembers[socket.id].isMuted = Boolean(isMuted);
+
+      io.to(roomId).emit("voice-mute-updated", {
+        socketId: socket.id,
+        isMuted: Boolean(isMuted),
+      });
+    });
+
     // Leave Room
     socket.on("leave-room", ({ roomId }) => {
       const room = rooms[roomId];
 
       if (!room) return;
+
+      removeVoiceMember(io, roomId, room, socket.id);
 
       room.members = room.members.filter((id) => id !== socket.id);
 
@@ -208,6 +285,8 @@ const setupWatchRoomSocket = (io) => {
         const room = rooms[roomId];
 
         if (!room.members.includes(socket.id)) return;
+
+        removeVoiceMember(io, roomId, room, socket.id);
 
         room.members = room.members.filter((id) => id !== socket.id);
 

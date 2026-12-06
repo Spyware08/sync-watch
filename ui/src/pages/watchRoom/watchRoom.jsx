@@ -9,6 +9,8 @@ import {
   Loader2,
   LogOut,
   Maximize,
+  Mic,
+  MicOff,
   ShieldCheck,
   ShieldOff,
   Users,
@@ -17,7 +19,47 @@ import {
 } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import socket from "../../api/socket";
+import { useVoiceChat } from "../../hooks/useVoiceChat";
 import { getYouTubeVideoId } from "../../utils/youtube";
+
+function RemoteAudio({
+  stream,
+  muted,
+  unlockVersion,
+  onPlaybackBlocked,
+  onPlaybackSucceeded,
+}) {
+  const audioRef = useRef(null);
+
+  useEffect(() => {
+    const audioEl = audioRef.current;
+    if (!audioEl) return;
+    audioEl.muted = Boolean(muted);
+  }, [muted]);
+
+  useEffect(() => {
+    const audioEl = audioRef.current;
+    if (!audioEl || !stream) return;
+
+    audioEl.srcObject = stream;
+    audioEl.muted = Boolean(muted);
+    audioEl
+      .play()
+      .then(() => {
+        onPlaybackSucceeded();
+      })
+      .catch(() => {
+        onPlaybackBlocked();
+      });
+
+    return () => {
+      audioEl.pause();
+      audioEl.srcObject = null;
+    };
+  }, [stream, muted, unlockVersion, onPlaybackBlocked, onPlaybackSucceeded]);
+
+  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
+}
 
 function WatchRoom() {
   const { roomId } = useParams();
@@ -37,6 +79,9 @@ function WatchRoom() {
   const [copied, setCopied] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const [isRoomJoined, setIsRoomJoined] = useState(false);
+  const [selfSocketId, setSelfSocketId] = useState("");
+  const [audioUnlockVersion, setAudioUnlockVersion] = useState(0);
 
   const videoTypeRef = useRef("cloudinary");
   const roomVideoStateRef = useRef({
@@ -140,6 +185,8 @@ function WatchRoom() {
       };
 
       setRoomError("");
+      setIsRoomJoined(true);
+      setSelfSocketId(room.selfSocketId || socket.id || "");
       setVideoUrl(room.videoUrl || "");
       setVideoType(nextVideoType);
       setIsAdmin(Boolean(room.isAdmin));
@@ -193,11 +240,13 @@ function WatchRoom() {
 
     const handleRoomError = ({ message }) => {
       closedByServer = true;
+      setIsRoomJoined(false);
       setRoomError(message || "Could not join room.");
     };
 
     const handleRoomClosed = ({ message }) => {
       closedByServer = true;
+      setIsRoomJoined(false);
       setRoomError(message || "Room was closed by the host.");
     };
 
@@ -374,6 +423,47 @@ function WatchRoom() {
   const youtubeVideoId =
     videoType === "youtube" ? getYouTubeVideoId(videoUrl) : "";
   const canControlPlayback = isAdmin || controlAllow;
+
+  const {
+    isVoiceConnected,
+    isConnectingVoice,
+    isMicMuted,
+    isVoiceAudioMuted,
+    hasMicStream,
+    voicePeers,
+    remoteStreams,
+    speakingIds,
+    voiceNotice,
+    audioPlaybackBlocked,
+    setAudioPlaybackBlocked,
+    toggleMicMute,
+    toggleVoiceAudio,
+  } = useVoiceChat({
+    roomId,
+    socket,
+    isRoomReady: isRoomJoined && !roomError,
+    selfSocketId,
+  });
+
+  const handlePlaybackBlocked = useCallback(() => {
+    setAudioPlaybackBlocked(true);
+  }, [setAudioPlaybackBlocked]);
+
+  const handlePlaybackSucceeded = useCallback(() => {
+    setAudioPlaybackBlocked(false);
+  }, [setAudioPlaybackBlocked]);
+
+  const handleToggleMic = async () => {
+    setAudioUnlockVersion((prev) => prev + 1);
+    await toggleMicMute();
+  };
+
+  const handleToggleVoiceAudio = () => {
+    setAudioUnlockVersion((prev) => prev + 1);
+    toggleVoiceAudio();
+  };
+
+  const voiceParticipantCount = isVoiceConnected ? 1 + voicePeers.length : 0;
 
   return (
     <main className="min-h-screen bg-black text-white">
@@ -571,32 +661,166 @@ function WatchRoom() {
                 )}
               </div>
 
-              {videoUrl && videoType === "cloudinary" && (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleToggleMute}
-                    className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition sm:flex-initial sm:py-2 ${
-                      autoplayBlocked || isMuted
-                        ? "border-red-500 bg-red-600/20 text-red-300 hover:bg-red-600/30"
-                        : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-red-500"
-                    }`}
-                  >
-                    {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-                    {isMuted ? "Unmute" : "Mute"}
-                  </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleMic}
+                  disabled={isConnectingVoice}
+                  aria-label={isMicMuted ? "Turn microphone on" : "Turn microphone off"}
+                  title={isMicMuted ? "Turn mic on" : "Turn mic off"}
+                  className={`inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    !isVoiceConnected || isMicMuted
+                      ? "border-red-500 bg-red-600/20 text-red-300 hover:bg-red-600/30"
+                      : "border-emerald-500/60 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                  }`}
+                >
+                  {isConnectingVoice ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : isMicMuted ? (
+                    <MicOff size={18} />
+                  ) : (
+                    <Mic size={18} />
+                  )}
+                </button>
 
-                  {!canControlPlayback && (
+                {videoUrl && videoType === "cloudinary" && (
+                  <>
                     <button
                       type="button"
-                      onClick={handleFullscreen}
-                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:border-red-500 sm:flex-initial sm:py-2"
+                      onClick={handleToggleMute}
+                      aria-label={isMuted ? "Unmute video audio" : "Mute video audio"}
+                      title={isMuted ? "Unmute video" : "Mute video"}
+                      className={`inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border transition ${
+                        autoplayBlocked || isMuted
+                          ? "border-red-500 bg-red-600/20 text-red-300 hover:bg-red-600/30"
+                          : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-red-500"
+                      }`}
                     >
-                      <Maximize size={16} />
-                      Fullscreen
+                      {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
                     </button>
+
+                    {!canControlPlayback && (
+                      <button
+                        type="button"
+                        onClick={handleFullscreen}
+                        className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 text-sm font-medium text-zinc-200 transition hover:border-red-500"
+                      >
+                        <Maximize size={16} />
+                        Fullscreen
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Voice Chat Bar */}
+            <div className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                      isVoiceConnected
+                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                        : "border-zinc-700 bg-zinc-900 text-zinc-400"
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        isVoiceConnected ? "bg-emerald-400" : "bg-zinc-500"
+                      }`}
+                    />
+                    {isVoiceConnected
+                      ? `Voice Chat (${voiceParticipantCount} Active)`
+                      : "Connecting Voice..."}
+                  </span>
+
+                  {isVoiceConnected && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                          speakingIds.self
+                            ? "border-emerald-400 bg-emerald-500/20 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]"
+                            : "border-zinc-800 bg-zinc-900 text-zinc-300"
+                        }`}
+                      >
+                        {isMicMuted ? (
+                          <MicOff size={12} className="text-red-400" />
+                        ) : (
+                          <Mic size={12} className="text-emerald-400" />
+                        )}
+                        You{isAdmin ? " (Host)" : ""}
+                        {!hasMicStream && " • Listen"}
+                      </span>
+
+                      {voicePeers.map((peer, index) => {
+                        const isSpeaking = Boolean(speakingIds[peer.socketId]);
+                        return (
+                          <span
+                            key={peer.socketId}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                              isSpeaking
+                                ? "border-emerald-400 bg-emerald-500/20 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]"
+                                : "border-zinc-800 bg-zinc-900 text-zinc-300"
+                            }`}
+                          >
+                            {peer.isMuted ? (
+                              <MicOff size={12} className="text-red-400" />
+                            ) : (
+                              <Mic size={12} className="text-emerald-400" />
+                            )}
+                            {peer.isAdmin ? "Host" : `Member ${index + 1}`}
+                          </span>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={handleToggleVoiceAudio}
+                  aria-label={
+                    audioPlaybackBlocked
+                      ? "Enable voice audio"
+                      : isVoiceAudioMuted
+                        ? "Unmute voice audio"
+                        : "Mute voice audio"
+                  }
+                  title={
+                    audioPlaybackBlocked
+                      ? "Enable voice audio"
+                      : isVoiceAudioMuted
+                        ? "Unmute voice audio"
+                        : "Mute voice audio"
+                  }
+                  className={`inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition ${
+                    audioPlaybackBlocked || isVoiceAudioMuted
+                      ? "border-red-500 bg-red-600/20 text-red-300 hover:bg-red-600/30"
+                      : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-red-500"
+                  }`}
+                >
+                  {audioPlaybackBlocked || isVoiceAudioMuted ? (
+                    <VolumeX size={18} />
+                  ) : (
+                    <Volume2 size={18} />
+                  )}
+                </button>
+              </div>
+
+              {Object.entries(remoteStreams).map(([peerId, stream]) => (
+                <RemoteAudio
+                  key={peerId}
+                  stream={stream}
+                  muted={isVoiceAudioMuted}
+                  unlockVersion={audioUnlockVersion}
+                  onPlaybackBlocked={handlePlaybackBlocked}
+                  onPlaybackSucceeded={handlePlaybackSucceeded}
+                />
+              ))}
+
+              {voiceNotice && (
+                <p className="mt-2.5 text-xs text-amber-400">{voiceNotice}</p>
               )}
             </div>
           </>

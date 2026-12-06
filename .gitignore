@@ -1,6 +1,7 @@
 # Environment files
 backend/.env
 ui/.env
+ui/.certs/
 
 # Node modules
 backend/node_modules/
