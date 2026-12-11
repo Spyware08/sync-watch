@@ -18,48 +18,16 @@ import {
   VolumeX,
 } from "lucide-react";
 import Navbar from "../../components/Navbar";
+import VoiceChatBar from "../../components/VoiceChatBar";
+import JoinRequestsBanner from "../../components/JoinRequestsBanner";
+import WaitingApprovalCard from "../../components/WaitingApprovalCard";
 import socket from "../../api/socket";
 import { useVoiceChat } from "../../hooks/useVoiceChat";
 import { getYouTubeVideoId } from "../../utils/youtube";
-
-function RemoteAudio({
-  stream,
-  muted,
-  unlockVersion,
-  onPlaybackBlocked,
-  onPlaybackSucceeded,
-}) {
-  const audioRef = useRef(null);
-
-  useEffect(() => {
-    const audioEl = audioRef.current;
-    if (!audioEl) return;
-    audioEl.muted = Boolean(muted);
-  }, [muted]);
-
-  useEffect(() => {
-    const audioEl = audioRef.current;
-    if (!audioEl || !stream) return;
-
-    audioEl.srcObject = stream;
-    audioEl.muted = Boolean(muted);
-    audioEl
-      .play()
-      .then(() => {
-        onPlaybackSucceeded();
-      })
-      .catch(() => {
-        onPlaybackBlocked();
-      });
-
-    return () => {
-      audioEl.pause();
-      audioEl.srcObject = null;
-    };
-  }, [stream, muted, unlockVersion, onPlaybackBlocked, onPlaybackSucceeded]);
-
-  return <audio ref={audioRef} autoPlay playsInline className="hidden" />;
-}
+import {
+  cancelScheduledLeaveRoom,
+  scheduleLeaveRoom,
+} from "../../utils/roomLeave";
 
 function WatchRoom() {
   const { roomId } = useParams();
@@ -80,6 +48,8 @@ function WatchRoom() {
   const [isMuted, setIsMuted] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [isRoomJoined, setIsRoomJoined] = useState(false);
+  const [isWaitingApproval, setIsWaitingApproval] = useState(false);
+  const [joinRequests, setJoinRequests] = useState([]);
   const [selfSocketId, setSelfSocketId] = useState("");
   const [audioUnlockVersion, setAudioUnlockVersion] = useState(0);
 
@@ -173,10 +143,24 @@ function WatchRoom() {
 
   useEffect(() => {
     let closedByServer = false;
+    cancelScheduledLeaveRoom(roomId);
 
-    socket.emit("join-room", { roomId });
+    let guestName;
+    try {
+      guestName = sessionStorage.getItem("syncwatch_guest_name") || "Guest";
+    } catch {
+      guestName = "Guest";
+    }
+
+    socket.emit("join-room", { roomId, name: guestName });
 
     const handleRoomState = (room) => {
+      if (room.roomType === "screenshare" || room.videoType === "screenshare") {
+        closedByServer = true;
+        navigate(`/screen-share/${roomId}`, { replace: true });
+        return;
+      }
+
       const nextVideoType = room.videoType || "cloudinary";
       videoTypeRef.current = nextVideoType;
       roomVideoStateRef.current = {
@@ -185,6 +169,7 @@ function WatchRoom() {
       };
 
       setRoomError("");
+      setIsWaitingApproval(false);
       setIsRoomJoined(true);
       setSelfSocketId(room.selfSocketId || socket.id || "");
       setVideoUrl(room.videoUrl || "");
@@ -192,6 +177,24 @@ function WatchRoom() {
       setIsAdmin(Boolean(room.isAdmin));
       setControlAllow(Boolean(room.memberControl));
       setMemberCount(room.memberCount || 1);
+      setJoinRequests(Array.isArray(room.pendingRequests) ? room.pendingRequests : []);
+    };
+
+    const handleJoinRequestPending = () => {
+      setRoomError("");
+      setIsRoomJoined(false);
+      setIsWaitingApproval(true);
+    };
+
+    const handleJoinRequestDenied = ({ message }) => {
+      closedByServer = true;
+      setIsWaitingApproval(false);
+      setIsRoomJoined(false);
+      setRoomError(message || "The host declined your request to join.");
+    };
+
+    const handleJoinRequestsUpdated = ({ requests }) => {
+      setJoinRequests(Array.isArray(requests) ? requests : []);
     };
 
     const handleSyncPlay = async ({ currentTime }) => {
@@ -240,12 +243,14 @@ function WatchRoom() {
 
     const handleRoomError = ({ message }) => {
       closedByServer = true;
+      setIsWaitingApproval(false);
       setIsRoomJoined(false);
       setRoomError(message || "Could not join room.");
     };
 
     const handleRoomClosed = ({ message }) => {
       closedByServer = true;
+      setIsWaitingApproval(false);
       setIsRoomJoined(false);
       setRoomError(message || "Room was closed by the host.");
     };
@@ -259,6 +264,9 @@ function WatchRoom() {
     };
 
     socket.on("room-state", handleRoomState);
+    socket.on("join-request-pending", handleJoinRequestPending);
+    socket.on("join-request-denied", handleJoinRequestDenied);
+    socket.on("join-requests-updated", handleJoinRequestsUpdated);
     socket.on("sync-play", handleSyncPlay);
     socket.on("sync-pause", handleSyncPause);
     socket.on("sync-seek", handleSyncSeek);
@@ -273,9 +281,12 @@ function WatchRoom() {
         clearTimeout(syncTimeoutRef.current);
       }
       if (!closedByServer) {
-        socket.emit("leave-room", { roomId });
+        scheduleLeaveRoom(socket, roomId);
       }
       socket.off("room-state", handleRoomState);
+      socket.off("join-request-pending", handleJoinRequestPending);
+      socket.off("join-request-denied", handleJoinRequestDenied);
+      socket.off("join-requests-updated", handleJoinRequestsUpdated);
       socket.off("sync-play", handleSyncPlay);
       socket.off("sync-pause", handleSyncPause);
       socket.off("sync-seek", handleSyncSeek);
@@ -287,6 +298,7 @@ function WatchRoom() {
     };
   }, [
     roomId,
+    navigate,
     markSyncing,
     getCurrentTime,
     setCurrentTime,
@@ -387,6 +399,16 @@ function WatchRoom() {
     });
   };
 
+  const handleRespondJoinRequest = (targetSocketId, allow) => {
+    if (!isAdmin) return;
+
+    socket.emit("respond-join-request", {
+      roomId,
+      targetSocketId,
+      allow,
+    });
+  };
+
   const handleCopyRoomCode = async () => {
     try {
       await navigator.clipboard.writeText(roomId);
@@ -445,14 +467,6 @@ function WatchRoom() {
     selfSocketId,
   });
 
-  const handlePlaybackBlocked = useCallback(() => {
-    setAudioPlaybackBlocked(true);
-  }, [setAudioPlaybackBlocked]);
-
-  const handlePlaybackSucceeded = useCallback(() => {
-    setAudioPlaybackBlocked(false);
-  }, [setAudioPlaybackBlocked]);
-
   const handleToggleMic = async () => {
     setAudioUnlockVersion((prev) => prev + 1);
     await toggleMicMute();
@@ -462,8 +476,6 @@ function WatchRoom() {
     setAudioUnlockVersion((prev) => prev + 1);
     toggleVoiceAudio();
   };
-
-  const voiceParticipantCount = isVoiceConnected ? 1 + voicePeers.length : 0;
 
   return (
     <main className="min-h-screen bg-black text-white">
@@ -507,6 +519,11 @@ function WatchRoom() {
               </button>
             </div>
           </div>
+        ) : isWaitingApproval ? (
+          <WaitingApprovalCard
+            roomId={roomId}
+            onCancel={() => navigate("/join-room")}
+          />
         ) : (
           <>
             {/* Room Header */}
@@ -579,6 +596,13 @@ function WatchRoom() {
                 </span>
               </div>
             </div>
+
+            {isAdmin && (
+              <JoinRequestsBanner
+                requests={joinRequests}
+                onRespond={handleRespondJoinRequest}
+              />
+            )}
 
             {/* Video Player */}
             <div
@@ -715,114 +739,21 @@ function WatchRoom() {
             </div>
 
             {/* Voice Chat Bar */}
-            <div className="mt-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-                      isVoiceConnected
-                        ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                        : "border-zinc-700 bg-zinc-900 text-zinc-400"
-                    }`}
-                  >
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        isVoiceConnected ? "bg-emerald-400" : "bg-zinc-500"
-                      }`}
-                    />
-                    {isVoiceConnected
-                      ? `Voice Chat (${voiceParticipantCount} Active)`
-                      : "Connecting Voice..."}
-                  </span>
-
-                  {isVoiceConnected && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                          speakingIds.self
-                            ? "border-emerald-400 bg-emerald-500/20 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]"
-                            : "border-zinc-800 bg-zinc-900 text-zinc-300"
-                        }`}
-                      >
-                        {isMicMuted ? (
-                          <MicOff size={12} className="text-red-400" />
-                        ) : (
-                          <Mic size={12} className="text-emerald-400" />
-                        )}
-                        You{isAdmin ? " (Host)" : ""}
-                        {!hasMicStream && " • Listen"}
-                      </span>
-
-                      {voicePeers.map((peer, index) => {
-                        const isSpeaking = Boolean(speakingIds[peer.socketId]);
-                        return (
-                          <span
-                            key={peer.socketId}
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
-                              isSpeaking
-                                ? "border-emerald-400 bg-emerald-500/20 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]"
-                                : "border-zinc-800 bg-zinc-900 text-zinc-300"
-                            }`}
-                          >
-                            {peer.isMuted ? (
-                              <MicOff size={12} className="text-red-400" />
-                            ) : (
-                              <Mic size={12} className="text-emerald-400" />
-                            )}
-                            {peer.isAdmin ? "Host" : `Member ${index + 1}`}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleToggleVoiceAudio}
-                  aria-label={
-                    audioPlaybackBlocked
-                      ? "Enable voice audio"
-                      : isVoiceAudioMuted
-                        ? "Unmute voice audio"
-                        : "Mute voice audio"
-                  }
-                  title={
-                    audioPlaybackBlocked
-                      ? "Enable voice audio"
-                      : isVoiceAudioMuted
-                        ? "Unmute voice audio"
-                        : "Mute voice audio"
-                  }
-                  className={`inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition ${
-                    audioPlaybackBlocked || isVoiceAudioMuted
-                      ? "border-red-500 bg-red-600/20 text-red-300 hover:bg-red-600/30"
-                      : "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-red-500"
-                  }`}
-                >
-                  {audioPlaybackBlocked || isVoiceAudioMuted ? (
-                    <VolumeX size={18} />
-                  ) : (
-                    <Volume2 size={18} />
-                  )}
-                </button>
-              </div>
-
-              {Object.entries(remoteStreams).map(([peerId, stream]) => (
-                <RemoteAudio
-                  key={peerId}
-                  stream={stream}
-                  muted={isVoiceAudioMuted}
-                  unlockVersion={audioUnlockVersion}
-                  onPlaybackBlocked={handlePlaybackBlocked}
-                  onPlaybackSucceeded={handlePlaybackSucceeded}
-                />
-              ))}
-
-              {voiceNotice && (
-                <p className="mt-2.5 text-xs text-amber-400">{voiceNotice}</p>
-              )}
-            </div>
+            <VoiceChatBar
+              isVoiceConnected={isVoiceConnected}
+              isMicMuted={isMicMuted}
+              isVoiceAudioMuted={isVoiceAudioMuted}
+              hasMicStream={hasMicStream}
+              isAdmin={isAdmin}
+              voicePeers={voicePeers}
+              remoteStreams={remoteStreams}
+              speakingIds={speakingIds}
+              voiceNotice={voiceNotice}
+              audioPlaybackBlocked={audioPlaybackBlocked}
+              audioUnlockVersion={audioUnlockVersion}
+              setAudioPlaybackBlocked={setAudioPlaybackBlocked}
+              onToggleVoiceAudio={handleToggleVoiceAudio}
+            />
           </>
         )}
       </section>

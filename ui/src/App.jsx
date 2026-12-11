@@ -1,16 +1,18 @@
 import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
 import {
   Play,
-  Users,
   Video,
-  MessageCircle,
+  MonitorUp,
   ArrowRight,
+  Mic,
 } from "lucide-react";
 
 import Navbar from "./components/Navbar";
 import CreateRoom from "./pages/createRoom/createRoom";
+import CreateScreenShare from "./pages/createScreenShare/createScreenShare";
 import JoinRoom from "./pages/joinRoom/joinRoom";
 import WatchRoom from "./pages/watchRoom/watchRoom";
+import ScreenShareRoom from "./pages/screenShareRoom/screenShareRoom";
 
 function Home() {
   const navigate = useNavigate();
@@ -46,25 +48,34 @@ function Home() {
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-7 text-zinc-400 sm:mt-8 sm:text-lg sm:leading-8">
-              Create a private watch room, invite your friends or family, and
-              enjoy synchronized playback with chat and shared controls.
+              Create a private Watch Party for YouTube &amp; Cloudinary videos,
+              or open a live Screen Share room with built-in voice chat.
             </p>
 
-            <div className="mt-8 flex flex-col gap-3 sm:mt-10 sm:flex-row sm:gap-4">
+            <div className="mt-8 flex flex-col gap-3 sm:mt-10 sm:flex-row sm:flex-wrap sm:gap-4">
               <button
                 type="button"
-                onClick={() => navigate("/create-room")}
-                className="flex cursor-pointer items-center justify-center gap-3 rounded-xl bg-red-600 px-6 py-3.5 text-base font-semibold transition hover:bg-red-500 sm:px-8 sm:py-4 sm:text-lg"
+                onClick={() => navigate("/create-watch-room")}
+                className="flex cursor-pointer items-center justify-center gap-3 rounded-xl bg-red-600 px-6 py-3.5 text-base font-semibold transition hover:bg-red-500 sm:px-7 sm:py-4 sm:text-lg"
               >
                 <Play size={20} />
-                Create Room
+                Watch Room
                 <ArrowRight size={18} />
               </button>
 
               <button
                 type="button"
+                onClick={() => navigate("/create-screen-share")}
+                className="flex cursor-pointer items-center justify-center gap-3 rounded-xl border border-red-500/60 bg-red-500/10 px-6 py-3.5 text-base font-semibold text-red-300 transition hover:border-red-500 hover:bg-red-500/20 sm:px-7 sm:py-4 sm:text-lg"
+              >
+                <MonitorUp size={20} />
+                Screen Share Room
+              </button>
+
+              <button
+                type="button"
                 onClick={() => navigate("/join-room")}
-                className="cursor-pointer rounded-xl border border-zinc-700 bg-zinc-900 px-6 py-3.5 text-base font-semibold transition hover:border-red-500 hover:bg-zinc-800 sm:px-8 sm:py-4 sm:text-lg"
+                className="cursor-pointer rounded-xl border border-zinc-700 bg-zinc-900 px-6 py-3.5 text-base font-semibold transition hover:border-red-500 hover:bg-zinc-800 sm:px-7 sm:py-4 sm:text-lg"
               >
                 Join Existing Room
               </button>
@@ -128,48 +139,57 @@ function Home() {
         </h2>
 
         <div className="grid gap-5 sm:gap-8 md:grid-cols-3">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6 transition hover:-translate-y-2 hover:border-red-500 sm:rounded-3xl sm:p-8">
+          <div
+            onClick={() => navigate("/create-watch-room")}
+            className="cursor-pointer rounded-2xl border border-zinc-800 bg-zinc-900 p-6 transition hover:-translate-y-2 hover:border-red-500 sm:rounded-3xl sm:p-8"
+          >
             <div className="mb-5 inline-flex rounded-xl bg-red-600 p-3.5 sm:mb-6 sm:p-4">
               <Video size={24} className="sm:h-7 sm:w-7" />
             </div>
 
             <h3 className="mb-2.5 text-xl font-bold sm:mb-3 sm:text-2xl">
-              Perfect Sync
+              YouTube &amp; Cloudinary
             </h3>
 
             <p className="text-sm text-zinc-400 sm:text-base">
-              Play, pause and seek together. Everyone watches the same moment at
-              the same time.
+              Play, pause, and seek together in a dedicated watch room for
+              YouTube links and uploaded Cloudinary videos.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6 transition hover:-translate-y-2 hover:border-red-500 sm:rounded-3xl sm:p-8">
+          <div
+            onClick={() => navigate("/create-screen-share")}
+            className="cursor-pointer rounded-2xl border border-zinc-800 bg-zinc-900 p-6 transition hover:-translate-y-2 hover:border-red-500 sm:rounded-3xl sm:p-8"
+          >
             <div className="mb-5 inline-flex rounded-xl bg-red-600 p-3.5 sm:mb-6 sm:p-4">
-              <Users size={24} className="sm:h-7 sm:w-7" />
+              <MonitorUp size={24} className="sm:h-7 sm:w-7" />
             </div>
 
             <h3 className="mb-2.5 text-xl font-bold sm:mb-3 sm:text-2xl">
-              Invite Anyone
+              Live Screen Share
             </h3>
 
             <p className="text-sm text-zinc-400 sm:text-base">
-              Share your room ID and enjoy movies with friends and family from
-              anywhere.
+              Open a dedicated screen share room to stream any tab, app window,
+              or display with system audio in real time.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6 transition hover:-translate-y-2 hover:border-red-500 sm:rounded-3xl sm:p-8">
+          <div
+            onClick={() => navigate("/join-room")}
+            className="cursor-pointer rounded-2xl border border-zinc-800 bg-zinc-900 p-6 transition hover:-translate-y-2 hover:border-red-500 sm:rounded-3xl sm:p-8"
+          >
             <div className="mb-5 inline-flex rounded-xl bg-red-600 p-3.5 sm:mb-6 sm:p-4">
-              <MessageCircle size={24} className="sm:h-7 sm:w-7" />
+              <Mic size={24} className="sm:h-7 sm:w-7" />
             </div>
 
             <h3 className="mb-2.5 text-xl font-bold sm:mb-3 sm:text-2xl">
-              Live Chat
+              Voice Chat &amp; Rooms
             </h3>
 
             <p className="text-sm text-zinc-400 sm:text-base">
-              Discuss scenes, react instantly and enjoy every moment together
-              while watching.
+              Talk live with up to 4 participants in any room with automatic
+              speaker indicators and host permissions.
             </p>
           </div>
         </div>
@@ -188,9 +208,13 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/create-watch-room" element={<CreateRoom />} />
         <Route path="/create-room" element={<CreateRoom />} />
+        <Route path="/create-screen-share" element={<CreateScreenShare />} />
         <Route path="/join-room" element={<JoinRoom />} />
+        <Route path="/watch-room/:roomId" element={<WatchRoom />} />
         <Route path="/room/:roomId" element={<WatchRoom />} />
+        <Route path="/screen-share/:roomId" element={<ScreenShareRoom />} />
       </Routes>
     </BrowserRouter>
   );

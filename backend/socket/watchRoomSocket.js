@@ -3,10 +3,12 @@ const rooms = {};
 const getRoomList = () =>
   Object.keys(rooms).map((roomId) => ({
     roomId,
+    roomType: rooms[roomId].roomType || "watch",
     videoUrl: rooms[roomId].videoUrl,
     videoType: rooms[roomId].videoType,
     memberCount: rooms[roomId].members.length,
     isPlaying: rooms[roomId].isPlaying,
+    isScreenSharing: Boolean(rooms[roomId].isScreenSharing),
     isFull: rooms[roomId].members.length >= 4,
   }));
 
@@ -21,10 +23,81 @@ const getVoiceMembersList = (room) =>
     isAdmin: room.adminSocketId === socketId,
   }));
 
+const getPendingRequestsList = (room) =>
+  Object.values(room.pendingRequests || {}).sort(
+    (a, b) => a.requestedAt - b.requestedAt
+  );
+
+const buildRoomStatePayload = (roomId, room, socketId) => ({
+  roomId,
+  roomType: room.roomType || "watch",
+  selfSocketId: socketId,
+  videoUrl: room.videoUrl,
+  videoType: room.videoType,
+  currentTime: room.currentTime,
+  isPlaying: room.isPlaying,
+  isAdmin: room.adminSocketId === socketId,
+  memberCount: room.members.length,
+  memberControl: room.memberControl,
+  isScreenSharing: Boolean(room.isScreenSharing),
+  screenSharerId: room.screenSharerId || null,
+  screenHasAudio: Boolean(room.screenHasAudio),
+  voiceMembers: getVoiceMembersList(room),
+  pendingRequests:
+    room.adminSocketId === socketId ? getPendingRequestsList(room) : [],
+});
+
+const removePendingRequest = (io, room, socketId) => {
+  if (!room?.pendingRequests?.[socketId]) return false;
+  delete room.pendingRequests[socketId];
+  if (room.adminSocketId) {
+    io.to(room.adminSocketId).emit("join-requests-updated", {
+      requests: getPendingRequestsList(room),
+    });
+  }
+  return true;
+};
+
 const removeVoiceMember = (io, roomId, room, socketId) => {
   if (!room?.voiceMembers?.[socketId]) return;
   delete room.voiceMembers[socketId];
   io.to(roomId).emit("voice-user-left", { socketId });
+};
+
+const handleMemberDeparture = (io, roomId, room, socketId, closeMessage) => {
+  if (room.adminSocketId === socketId) {
+    io.to(roomId).emit("room-closed", { message: closeMessage });
+    Object.keys(room.pendingRequests || {}).forEach((pendingId) => {
+      io.to(pendingId).emit("room-closed", { message: closeMessage });
+    });
+    delete rooms[roomId];
+    emitRoomList(io);
+    return;
+  }
+
+  const wasMember = room.members.includes(socketId);
+  removePendingRequest(io, room, socketId);
+  if (!wasMember) return;
+
+  removeVoiceMember(io, roomId, room, socketId);
+  room.members = room.members.filter((id) => id !== socketId);
+
+  if (room.screenSharerId === socketId) {
+    room.isScreenSharing = false;
+    room.screenSharerId = null;
+    room.screenHasAudio = false;
+    io.to(roomId).emit("screen-share-stopped", { sharerId: socketId });
+  } else if (room.isScreenSharing && room.screenSharerId) {
+    io.to(room.screenSharerId).emit("screen-viewer-left", {
+      viewerId: socketId,
+    });
+  }
+
+  io.to(roomId).emit("member-count", {
+    count: room.members.length,
+  });
+
+  emitRoomList(io);
 };
 
 const setupWatchRoomSocket = (io) => {
@@ -39,21 +112,39 @@ const setupWatchRoomSocket = (io) => {
     // Create Room
     socket.on(
       "create-room",
-      ({ roomId, videoUrl = "", videoType = "cloudinary" }) => {
+      ({
+        roomId,
+        roomType,
+        videoUrl = "",
+        videoType = "cloudinary",
+        memberControl = false,
+      }) => {
         if (rooms[roomId]) {
           return socket.emit("room-error", {
             message: "Room already exists",
           });
         }
 
+        const resolvedVideoType =
+          roomType === "screenshare" || videoType === "screenshare"
+            ? "screenshare"
+            : videoType;
+        const resolvedRoomType =
+          resolvedVideoType === "screenshare" ? "screenshare" : "watch";
+
         rooms[roomId] = {
           adminSocketId: socket.id,
-          videoUrl,
-          videoType,
+          roomType: resolvedRoomType,
+          videoUrl: resolvedRoomType === "screenshare" ? "" : videoUrl,
+          videoType: resolvedVideoType,
           currentTime: 0,
           isPlaying: false,
-          memberControl: false,
+          memberControl: Boolean(memberControl),
+          isScreenSharing: false,
+          screenSharerId: null,
+          screenHasAudio: false,
           members: [socket.id],
+          pendingRequests: {},
           voiceMembers: {},
         };
 
@@ -63,13 +154,14 @@ const setupWatchRoomSocket = (io) => {
 
         socket.emit("room-created", {
           roomId,
+          roomType: resolvedRoomType,
           room: rooms[roomId],
         });
       }
     );
 
-    // Join Room
-    socket.on("join-room", ({ roomId }) => {
+    // Join Room (existing members enter immediately; new guests wait for host approval)
+    socket.on("join-room", ({ roomId, name }) => {
       const room = rooms[roomId];
 
       if (!room) {
@@ -78,36 +170,95 @@ const setupWatchRoomSocket = (io) => {
         });
       }
 
-      if (!room.members.includes(socket.id) && room.members.length >= 4) {
+      if (room.members.includes(socket.id)) {
+        socket.join(roomId);
+        socket.emit("room-state", buildRoomStatePayload(roomId, room, socket.id));
+        io.to(roomId).emit("member-count", {
+          count: room.members.length,
+        });
+        emitRoomList(io);
+        return;
+      }
+
+      if (room.members.length >= 4) {
         return socket.emit("room-error", {
           message: "Room is full. Maximum 4 users allowed.",
         });
       }
 
-      if (!room.members.includes(socket.id)) {
-        room.members.push(socket.id);
+      const requesterName =
+        typeof name === "string" && name.trim()
+          ? name.trim().slice(0, 32)
+          : "Guest";
+
+      room.pendingRequests[socket.id] = {
+        socketId: socket.id,
+        name: requesterName,
+        requestedAt: Date.now(),
+      };
+
+      socket.emit("join-request-pending", {
+        roomId,
+        roomType: room.roomType || "watch",
+      });
+
+      io.to(room.adminSocketId).emit("join-requests-updated", {
+        requests: getPendingRequestsList(room),
+      });
+    });
+
+    // Host approves or declines a pending join request
+    socket.on("respond-join-request", ({ roomId, targetSocketId, allow }) => {
+      const room = rooms[roomId];
+      if (!room || room.adminSocketId !== socket.id) return;
+      if (!targetSocketId || !room.pendingRequests?.[targetSocketId]) return;
+
+      delete room.pendingRequests[targetSocketId];
+
+      io.to(room.adminSocketId).emit("join-requests-updated", {
+        requests: getPendingRequestsList(room),
+      });
+
+      if (!allow) {
+        io.to(targetSocketId).emit("join-request-denied", {
+          roomId,
+          message: "The host declined your request to join this room.",
+        });
+        return;
       }
 
-      socket.join(roomId);
+      if (room.members.length >= 4) {
+        io.to(targetSocketId).emit("room-error", {
+          message: "Room is full. Maximum 4 users allowed.",
+        });
+        return;
+      }
 
-      socket.emit("room-state", {
-        roomId,
-        selfSocketId: socket.id,
-        videoUrl: room.videoUrl,
-        videoType: room.videoType,
-        currentTime: room.currentTime,
-        isPlaying: room.isPlaying,
-        isAdmin: room.adminSocketId === socket.id,
-        memberCount: room.members.length,
-        memberControl: room.memberControl,
-        voiceMembers: getVoiceMembersList(room),
-      });
+      const targetSocket = io.sockets.sockets.get(targetSocketId);
+      if (!targetSocket) return;
+
+      if (!room.members.includes(targetSocketId)) {
+        room.members.push(targetSocketId);
+      }
+
+      targetSocket.join(roomId);
+      targetSocket.emit(
+        "room-state",
+        buildRoomStatePayload(roomId, room, targetSocketId)
+      );
 
       io.to(roomId).emit("member-count", {
         count: room.members.length,
       });
 
       emitRoomList(io);
+    });
+
+    // Requester cancels their pending join request
+    socket.on("cancel-join-request", ({ roomId }) => {
+      const room = rooms[roomId];
+      if (!room) return;
+      removePendingRequest(io, room, socket.id);
     });
 
     // Play
@@ -248,65 +399,131 @@ const setupWatchRoomSocket = (io) => {
       });
     });
 
-    // Leave Room
-    socket.on("leave-room", ({ roomId }) => {
+    // Screen Share Signaling
+    socket.on("screen-share-start", ({ roomId, hasAudio = false }) => {
       const room = rooms[roomId];
 
-      if (!room) return;
+      if (!room || !room.members.includes(socket.id)) return;
 
-      removeVoiceMember(io, roomId, room, socket.id);
-
-      room.members = room.members.filter((id) => id !== socket.id);
-
-      socket.leave(roomId);
-
-      if (room.adminSocketId === socket.id) {
-        io.to(roomId).emit("room-closed", {
-          message: "Host left the room. Room closed.",
+      const isAllowed =
+        room.adminSocketId === socket.id || Boolean(room.memberControl);
+      if (!isAllowed) {
+        return socket.emit("screen-share-error", {
+          message: "Only the host can share their screen right now.",
         });
-
-        delete rooms[roomId];
-
-        emitRoomList(io);
-
-        return;
       }
 
-      io.to(roomId).emit("member-count", {
-        count: room.members.length,
+      if (room.screenSharerId && room.screenSharerId !== socket.id) {
+        if (room.adminSocketId !== socket.id) {
+          return socket.emit("screen-share-error", {
+            message: "Another participant is already sharing their screen.",
+          });
+        }
+
+        const previousSharerId = room.screenSharerId;
+        io.to(roomId).emit("screen-share-stopped", {
+          sharerId: previousSharerId,
+          replacedBy: socket.id,
+        });
+      }
+
+      room.isScreenSharing = true;
+      room.screenSharerId = socket.id;
+      room.screenHasAudio = Boolean(hasAudio);
+
+      io.to(roomId).emit("screen-share-started", {
+        sharerId: socket.id,
+        isAdmin: room.adminSocketId === socket.id,
+        hasAudio: Boolean(hasAudio),
       });
 
       emitRoomList(io);
+    });
+
+    socket.on("screen-share-stop", ({ roomId }) => {
+      const room = rooms[roomId];
+      if (!room || room.screenSharerId !== socket.id) return;
+
+      room.isScreenSharing = false;
+      room.screenSharerId = null;
+      room.screenHasAudio = false;
+
+      io.to(roomId).emit("screen-share-stopped", {
+        sharerId: socket.id,
+      });
+
+      emitRoomList(io);
+    });
+
+    socket.on("screen-viewer-ready", ({ roomId }) => {
+      const room = rooms[roomId];
+      if (
+        !room ||
+        !room.members.includes(socket.id) ||
+        !room.isScreenSharing ||
+        !room.screenSharerId ||
+        room.screenSharerId === socket.id
+      ) {
+        return;
+      }
+
+      io.to(room.screenSharerId).emit("screen-viewer-joined", {
+        viewerId: socket.id,
+      });
+    });
+
+    socket.on("screen-signal", ({ roomId, to, description, candidate }) => {
+      const room = rooms[roomId];
+
+      if (
+        !room ||
+        !to ||
+        !room.members.includes(socket.id) ||
+        !room.members.includes(to)
+      ) {
+        return;
+      }
+
+      io.to(to).emit("screen-signal", {
+        from: socket.id,
+        description,
+        candidate,
+      });
+    });
+
+    // Leave Room
+    socket.on("leave-room", ({ roomId }) => {
+      const room = rooms[roomId];
+      if (!room) return;
+
+      socket.leave(roomId);
+      handleMemberDeparture(
+        io,
+        roomId,
+        room,
+        socket.id,
+        "Host left the room. Room closed."
+      );
     });
 
     // Disconnect
     socket.on("disconnect", () => {
       Object.keys(rooms).forEach((roomId) => {
         const room = rooms[roomId];
-
-        if (!room.members.includes(socket.id)) return;
-
-        removeVoiceMember(io, roomId, room, socket.id);
-
-        room.members = room.members.filter((id) => id !== socket.id);
-
-        if (room.adminSocketId === socket.id) {
-          io.to(roomId).emit("room-closed", {
-            message: "Admin disconnected. Room closed.",
-          });
-
-          delete rooms[roomId];
-
-          emitRoomList(io);
-
+        if (
+          !room.members.includes(socket.id) &&
+          !room.pendingRequests?.[socket.id]
+        ) {
           return;
         }
 
-        io.to(roomId).emit("member-count", {
-          count: room.members.length,
-        });
-
-        emitRoomList(io);
+        handleMemberDeparture(
+          io,
+          roomId,
+          room,
+          socket.id,
+          "Admin disconnected. Room closed."
+        );
       });
     });
   });

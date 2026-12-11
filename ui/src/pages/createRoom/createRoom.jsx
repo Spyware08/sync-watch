@@ -6,6 +6,7 @@ import {
   CirclePlay,
   Film,
   Loader2,
+  Monitor,
   Play,
   Upload,
   Video,
@@ -133,7 +134,7 @@ function CreateRoom() {
     const handleCreated = ({ roomId: createdRoomId }) => {
       socket.off("room-error", handleRoomError);
       setCreating(false);
-      navigate(`/room/${createdRoomId}`);
+      navigate(`/watch-room/${createdRoomId}`);
     };
 
     const handleRoomError = ({ message }) => {
@@ -147,6 +148,7 @@ function CreateRoom() {
 
     socket.emit("create-room", {
       roomId: finalRoomId,
+      roomType: "watch",
       videoUrl,
       videoType: videoSource,
     });
@@ -159,13 +161,23 @@ function CreateRoom() {
     <main className="min-h-screen bg-black text-white">
       <Navbar
         rightContent={
-          <button
-            type="button"
-            onClick={() => navigate("/join-room")}
-            className="cursor-pointer rounded-xl border border-zinc-700 px-3.5 py-2 text-xs font-medium transition hover:border-red-500 hover:bg-zinc-900 sm:px-5 sm:text-sm"
-          >
-            Join Room
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate("/create-screen-share")}
+              className="hidden cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-red-500 hover:bg-zinc-900 sm:inline-flex sm:text-sm"
+            >
+              <Monitor size={15} />
+              Screen Share
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/join-room")}
+              className="cursor-pointer rounded-xl border border-zinc-700 px-3.5 py-2 text-xs font-medium transition hover:border-red-500 hover:bg-zinc-900 sm:px-5 sm:text-sm"
+            >
+              Join Room
+            </button>
+          </div>
         }
       />
 
@@ -184,12 +196,16 @@ function CreateRoom() {
           className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl sm:rounded-3xl sm:p-8"
         >
           <div className="border-b border-zinc-800 pb-5 sm:pb-6">
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1 text-xs font-semibold text-red-400">
+              <Film size={13} />
+              YouTube &amp; Cloudinary
+            </span>
+            <h1 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
               Create Watch <span className="text-red-500">Room</span>
             </h1>
             <p className="mt-2 text-sm text-zinc-400">
-              Pick a room code and choose a video source to watch together in
-              sync.
+              Pick a room code and choose a Cloudinary or YouTube video to watch
+              together in sync.
             </p>
           </div>
 
@@ -418,12 +434,12 @@ function CreateRoom() {
             {creating ? (
               <>
                 <Loader2 size={18} className="animate-spin" />
-                Creating Room...
+                Creating Watch Room...
               </>
             ) : (
               <>
                 <Play size={18} />
-                Create Room
+                Create Watch Room
               </>
             )}
           </button>

@@ -3,23 +3,38 @@ import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
+  CirclePlay,
   Film,
   Loader2,
+  Monitor,
   Radio,
   Users,
 } from "lucide-react";
 import Navbar from "../../components/Navbar";
+import WaitingApprovalCard from "../../components/WaitingApprovalCard";
 import socket from "../../api/socket";
+
+const GUEST_NAME_STORAGE_KEY = "syncwatch_guest_name";
 
 function JoinRoom() {
   const [roomId, setRoomId] = useState("");
+  const [guestName, setGuestName] = useState(() => {
+    try {
+      return sessionStorage.getItem(GUEST_NAME_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [roomFilter, setRoomFilter] = useState("all");
   const [joining, setJoining] = useState(false);
   const [joiningRoomId, setJoiningRoomId] = useState("");
+  const [pendingRoomId, setPendingRoomId] = useState("");
   const [error, setError] = useState("");
   const [rooms, setRooms] = useState([]);
 
   const navigate = useNavigate();
   const cleanupListenersRef = useRef(null);
+  const pendingRoomIdRef = useRef("");
 
   useEffect(() => {
     const handleRoomList = (roomList) => {
@@ -34,17 +49,44 @@ function JoinRoom() {
       if (cleanupListenersRef.current) {
         cleanupListenersRef.current();
       }
+      if (pendingRoomIdRef.current) {
+        socket.emit("cancel-join-request", {
+          roomId: pendingRoomIdRef.current,
+        });
+        pendingRoomIdRef.current = "";
+      }
     };
   }, []);
 
+  const handleCancelPendingRequest = () => {
+    const activePendingId = pendingRoomIdRef.current || pendingRoomId;
+    if (cleanupListenersRef.current) {
+      cleanupListenersRef.current();
+    }
+    if (activePendingId) {
+      socket.emit("cancel-join-request", { roomId: activePendingId });
+    }
+    pendingRoomIdRef.current = "";
+    setPendingRoomId("");
+    setJoining(false);
+    setJoiningRoomId("");
+  };
+
   const joinRoomById = (targetRoomId) => {
-    if (joining) return;
+    if (joining || pendingRoomId) return;
 
     const finalRoomId = targetRoomId.trim();
+    const finalGuestName = guestName.trim() || "Guest";
 
     if (!finalRoomId) {
       setError("Please enter a room code");
       return;
+    }
+
+    try {
+      sessionStorage.setItem(GUEST_NAME_STORAGE_KEY, finalGuestName);
+    } catch {
+      // Ignore storage errors
     }
 
     if (cleanupListenersRef.current) {
@@ -57,30 +99,76 @@ function JoinRoom() {
 
     const cleanup = () => {
       socket.off("room-state", handleRoomState);
+      socket.off("join-request-pending", handlePending);
+      socket.off("join-request-denied", handleDenied);
       socket.off("room-error", handleRoomError);
+      socket.off("room-closed", handleRoomClosed);
       cleanupListenersRef.current = null;
     };
 
-    const handleRoomState = ({ roomId: joinedRoomId }) => {
+    const handleRoomState = ({
+      roomId: joinedRoomId,
+      roomType,
+      videoType,
+    }) => {
       cleanup();
+      pendingRoomIdRef.current = "";
+      setPendingRoomId("");
       setJoining(false);
       setJoiningRoomId("");
-      navigate(`/room/${joinedRoomId}`);
+      const isScreenShareRoom =
+        roomType === "screenshare" || videoType === "screenshare";
+      navigate(
+        isScreenShareRoom
+          ? `/screen-share/${joinedRoomId}`
+          : `/watch-room/${joinedRoomId}`
+      );
+    };
+
+    const handlePending = ({ roomId: waitingRoomId }) => {
+      setJoining(false);
+      setJoiningRoomId("");
+      pendingRoomIdRef.current = waitingRoomId;
+      setPendingRoomId(waitingRoomId);
+    };
+
+    const handleDenied = ({ message }) => {
+      cleanup();
+      pendingRoomIdRef.current = "";
+      setPendingRoomId("");
+      setJoining(false);
+      setJoiningRoomId("");
+      setError(message || "The host declined your request to join.");
     };
 
     const handleRoomError = ({ message }) => {
       cleanup();
+      pendingRoomIdRef.current = "";
+      setPendingRoomId("");
       setJoining(false);
       setJoiningRoomId("");
       setError(message || "Could not join room");
     };
 
+    const handleRoomClosed = ({ message }) => {
+      cleanup();
+      pendingRoomIdRef.current = "";
+      setPendingRoomId("");
+      setJoining(false);
+      setJoiningRoomId("");
+      setError(message || "Room was closed by the host.");
+    };
+
     cleanupListenersRef.current = cleanup;
-    socket.once("room-state", handleRoomState);
-    socket.once("room-error", handleRoomError);
+    socket.on("room-state", handleRoomState);
+    socket.on("join-request-pending", handlePending);
+    socket.on("join-request-denied", handleDenied);
+    socket.on("room-error", handleRoomError);
+    socket.on("room-closed", handleRoomClosed);
 
     socket.emit("join-room", {
       roomId: finalRoomId,
+      name: finalGuestName,
     });
   };
 
@@ -89,17 +177,35 @@ function JoinRoom() {
     joinRoomById(roomId);
   };
 
+  const filteredRooms = rooms.filter((room) => {
+    const isScreenShareRoom =
+      room.roomType === "screenshare" || room.videoType === "screenshare";
+    if (roomFilter === "screenshare") return isScreenShareRoom;
+    if (roomFilter === "watch") return !isScreenShareRoom;
+    return true;
+  });
+
   return (
     <main className="min-h-screen bg-black text-white">
       <Navbar
         rightContent={
-          <button
-            type="button"
-            onClick={() => navigate("/create-room")}
-            className="cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold transition hover:bg-red-500 sm:px-5 sm:text-sm"
-          >
-            Create Room
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => navigate("/create-screen-share")}
+              className="hidden cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:border-red-500 hover:bg-zinc-900 sm:inline-flex sm:text-sm"
+            >
+              <Monitor size={15} />
+              Screen Share
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/create-watch-room")}
+              className="cursor-pointer rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold transition hover:bg-red-500 sm:px-5 sm:text-sm"
+            >
+              Create Watch Room
+            </button>
+          </div>
         }
       />
 
@@ -113,6 +219,12 @@ function JoinRoom() {
           Back to Home
         </button>
 
+        {pendingRoomId ? (
+          <WaitingApprovalCard
+            roomId={pendingRoomId}
+            onCancel={handleCancelPendingRequest}
+          />
+        ) : (
         <div className="grid gap-6 md:grid-cols-2">
           {/* Active Rooms */}
           <div className="flex flex-col rounded-2xl border border-zinc-800 bg-zinc-950 p-5 shadow-2xl sm:rounded-3xl sm:p-8">
@@ -131,13 +243,50 @@ function JoinRoom() {
               Active <span className="text-red-500">Rooms</span>
             </h2>
             <p className="mt-2 text-sm text-zinc-400">
-              Jump straight into an open watch party happening right now.
+              Jump straight into an open Watch Party or Screen Share room.
             </p>
 
-            {rooms.length > 0 ? (
-              <div className="mt-6 max-h-80 space-y-3 overflow-y-auto pr-1">
-                {rooms.map((room) => {
+            <div className="mt-4 flex flex-wrap gap-2">
+              {[
+                { key: "all", label: "All" },
+                { key: "watch", label: "Watch Rooms" },
+                { key: "screenshare", label: "Screen Share" },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setRoomFilter(tab.key)}
+                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                    roomFilter === tab.key
+                      ? "border-red-500 bg-red-600 text-white"
+                      : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredRooms.length > 0 ? (
+              <div className="mt-5 max-h-80 space-y-3 overflow-y-auto pr-1">
+                {filteredRooms.map((room) => {
                   const isJoiningThis = joining && joiningRoomId === room.roomId;
+                  const isScreenShareRoom =
+                    room.roomType === "screenshare" ||
+                    room.videoType === "screenshare";
+                  const isActiveLive = isScreenShareRoom
+                    ? Boolean(room.isScreenSharing)
+                    : Boolean(room.isPlaying);
+                  const RoomIcon = isScreenShareRoom
+                    ? Monitor
+                    : room.videoType === "youtube"
+                      ? CirclePlay
+                      : Film;
+                  const roomLabel = isScreenShareRoom
+                    ? "Screen Share"
+                    : room.videoType === "youtube"
+                      ? "YouTube"
+                      : "Cloudinary";
 
                   return (
                     <div
@@ -146,10 +295,16 @@ function JoinRoom() {
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <Film size={15} className="shrink-0 text-red-500" />
+                          <RoomIcon
+                            size={15}
+                            className="shrink-0 text-red-500"
+                          />
                           <p className="truncate font-semibold text-white">
                             {room.roomId}
                           </p>
+                          <span className="shrink-0 rounded-full border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-300">
+                            {roomLabel}
+                          </span>
                         </div>
 
                         <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-zinc-400">
@@ -160,19 +315,25 @@ function JoinRoom() {
 
                           <span
                             className={`inline-flex items-center gap-1 font-medium ${
-                              room.isPlaying
+                              isActiveLive
                                 ? "text-emerald-400"
                                 : "text-amber-400"
                             }`}
                           >
                             <span
                               className={`h-1.5 w-1.5 rounded-full ${
-                                room.isPlaying
+                                isActiveLive
                                   ? "bg-emerald-400"
                                   : "bg-amber-400"
                               }`}
                             />
-                            {room.isPlaying ? "Watching" : "Waiting"}
+                            {isScreenShareRoom
+                              ? isActiveLive
+                                ? "Sharing Live"
+                                : "Waiting"
+                              : isActiveLive
+                                ? "Watching"
+                                : "Waiting"}
                           </span>
                         </div>
                       </div>
@@ -229,8 +390,27 @@ function JoinRoom() {
             </p>
 
             <label
-              htmlFor="join-room-code"
+              htmlFor="join-guest-name"
               className="mt-6 block text-sm font-medium text-zinc-300"
+            >
+              Your Name (shown to host)
+            </label>
+
+            <input
+              id="join-guest-name"
+              value={guestName}
+              maxLength={32}
+              onChange={(event) => {
+                setGuestName(event.target.value);
+                if (error) setError("");
+              }}
+              placeholder="Example: Alex"
+              className="mt-2 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-white placeholder-zinc-500 outline-none transition focus:border-red-500"
+            />
+
+            <label
+              htmlFor="join-room-code"
+              className="mt-4 block text-sm font-medium text-zinc-300"
             >
               Room Code
             </label>
@@ -271,6 +451,7 @@ function JoinRoom() {
             </button>
           </form>
         </div>
+        )}
       </section>
     </main>
   );
