@@ -50,6 +50,7 @@ function ScreenShareRoom() {
   const [audioUnlockVersion, setAudioUnlockVersion] = useState(0);
   const [isStreamMuted, setIsStreamMuted] = useState(false);
   const [streamAutoplayBlocked, setStreamAutoplayBlocked] = useState(false);
+  const isStreamMutedRef = useRef(false);
 
   const {
     localStream,
@@ -186,8 +187,7 @@ function ScreenShareRoom() {
 
     videoEl.srcObject = activeStream;
     // Always mute local self-preview to avoid audio feedback
-    const shouldMute = isSharingLocal || isStreamMuted;
-    videoEl.muted = shouldMute;
+    videoEl.muted = isSharingLocal || isStreamMutedRef.current;
 
     videoEl
       .play()
@@ -199,6 +199,7 @@ function ScreenShareRoom() {
       .catch(() => {
         if (isSharingLocal) return;
         videoEl.muted = true;
+        isStreamMutedRef.current = true;
         setIsStreamMuted(true);
         setStreamAutoplayBlocked(true);
         videoEl.play().catch(() => {});
@@ -208,7 +209,14 @@ function ScreenShareRoom() {
       videoEl.pause();
       videoEl.srcObject = null;
     };
-  }, [activeStream, isSharingLocal, isStreamMuted]);
+  }, [activeStream, isSharingLocal]);
+
+  // Keep <video>.muted synced without tearing down srcObject on user unmute
+  useEffect(() => {
+    const videoEl = screenVideoRef.current;
+    if (!videoEl) return;
+    videoEl.muted = isSharingLocal || isStreamMuted;
+  }, [isSharingLocal, isStreamMuted]);
 
   const handleToggleMemberControl = () => {
     if (!isAdmin) return;
@@ -241,6 +249,7 @@ function ScreenShareRoom() {
     if (isSharingLocal) return;
     const videoEl = screenVideoRef.current;
     const nextMuted = !isStreamMuted;
+    isStreamMutedRef.current = nextMuted;
     if (videoEl) {
       videoEl.muted = nextMuted;
       if (!nextMuted) {
@@ -463,6 +472,19 @@ function ScreenShareRoom() {
                       </span>
                     )}
                   </div>
+
+                  {!isSharingLocal &&
+                    screenHasAudio &&
+                    (streamAutoplayBlocked || isStreamMuted) && (
+                      <button
+                        type="button"
+                        onClick={handleToggleStreamMute}
+                        className="absolute bottom-3 right-3 inline-flex cursor-pointer items-center gap-2 rounded-full border border-red-500 bg-red-600/95 px-4 py-2 text-xs font-semibold text-white shadow-lg transition hover:bg-red-500 sm:bottom-4 sm:right-4 sm:text-sm"
+                      >
+                        <VolumeX size={16} />
+                        Tap to Unmute Audio
+                      </button>
+                    )}
                 </>
               ) : someoneElseSharing ? (
                 <div className="flex aspect-video flex-col items-center justify-center gap-3 px-4 text-center text-zinc-400">
@@ -508,6 +530,17 @@ function ScreenShareRoom() {
                     >
                       <MonitorUp size={18} />
                       Share Your Screen
+                    </button>
+                  )}
+
+                  {isAdmin && !canBroadcastScreen && !controlAllow && (
+                    <button
+                      type="button"
+                      onClick={handleToggleMemberControl}
+                      className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-xl border border-amber-500/50 bg-amber-500/15 px-5 py-2.5 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/25 sm:text-sm"
+                    >
+                      <ShieldCheck size={16} />
+                      Allow Desktop Members to Share
                     </button>
                   )}
                 </div>
@@ -623,7 +656,7 @@ function ScreenShareRoom() {
                     }`}
                   >
                     {isStreamMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
-                    <span className="hidden sm:inline">
+                    <span className={isStreamMuted ? "inline" : "hidden sm:inline"}>
                       {isStreamMuted ? "Unmute Stream" : "Stream Audio"}
                     </span>
                   </button>

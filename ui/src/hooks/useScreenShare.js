@@ -154,7 +154,12 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: { cursor: "always" },
-        audio: true,
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+        systemAudio: "include",
       });
 
       if (isUnmountedRef.current) {
@@ -168,6 +173,12 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
 
       const hasAudio = stream.getAudioTracks().length > 0;
       const myId = selfSocketIdRef.current || socket.id || "";
+
+      if (!hasAudio) {
+        setScreenNotice(
+          "No audio was included in your screen share. To send video audio to others, choose a Browser Tab or Entire Screen and turn on 'Share audio' (single app windows do not share audio)."
+        );
+      }
 
       const videoTrack = stream.getVideoTracks()[0];
       if (videoTrack) {
@@ -360,7 +371,7 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
         pc.ontrack = (event) => {
           if (isUnmountedRef.current) return;
           if (event.streams && event.streams[0]) {
-            setRemoteStream(event.streams[0]);
+            setRemoteStream(new MediaStream(event.streams[0].getTracks()));
           } else {
             if (!entry.fallbackStream) {
               entry.fallbackStream = new MediaStream();
