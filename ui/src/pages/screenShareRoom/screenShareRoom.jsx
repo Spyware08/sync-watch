@@ -8,6 +8,7 @@ import {
   Loader2,
   LogOut,
   Maximize,
+  Minimize,
   Mic,
   MicOff,
   Monitor,
@@ -50,6 +51,7 @@ function ScreenShareRoom() {
   const [audioUnlockVersion, setAudioUnlockVersion] = useState(0);
   const [isStreamMuted, setIsStreamMuted] = useState(false);
   const [streamAutoplayBlocked, setStreamAutoplayBlocked] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const isStreamMutedRef = useRef(false);
 
   const {
@@ -273,6 +275,22 @@ function ScreenShareRoom() {
     }
   };
 
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(
+        Boolean(
+          document.fullscreenElement &&
+            document.fullscreenElement === videoContainerRef.current
+        )
+      );
+    };
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
+  }, []);
+
   const {
     isVoiceConnected,
     isConnectingVoice,
@@ -309,7 +327,7 @@ function ScreenShareRoom() {
     isScreenSharing && Boolean(screenSharerId) && !isSharingLocal;
 
   return (
-    <main className="min-h-screen bg-black text-white">
+    <main className="min-h-screen overflow-x-hidden bg-black text-white">
       <Navbar
         rightContent={
           <button
@@ -444,7 +462,11 @@ function ScreenShareRoom() {
             {/* Screen Share Stage */}
             <div
               ref={videoContainerRef}
-              className="relative mt-4 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl sm:mt-6 sm:rounded-3xl"
+              className={
+                isFullscreen
+                  ? "relative flex h-dvh w-screen items-center justify-center overflow-hidden bg-black"
+                  : "relative mt-4 overflow-hidden rounded-2xl border border-zinc-800 bg-black shadow-2xl sm:mt-6 sm:rounded-3xl"
+              }
             >
               {activeStream ? (
                 <>
@@ -453,7 +475,11 @@ function ScreenShareRoom() {
                     autoPlay
                     playsInline
                     muted={isSharingLocal || isStreamMuted}
-                    className="aspect-video w-full bg-black object-contain"
+                    className={
+                      isFullscreen
+                        ? "h-full w-full bg-black object-contain"
+                        : "max-h-[75dvh] w-full bg-black object-contain"
+                    }
                   />
 
                   <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2 sm:left-4 sm:top-4">
@@ -471,6 +497,49 @@ function ScreenShareRoom() {
                         Audio Included
                       </span>
                     )}
+                  </div>
+
+                  {/* Floating Mic & Fullscreen Controls on the Video Player */}
+                  <div className="absolute right-3 top-3 flex items-center gap-2 sm:right-4 sm:top-4">
+                    <button
+                      type="button"
+                      onClick={handleToggleMic}
+                      disabled={isConnectingVoice}
+                      aria-label={
+                        isMicMuted ? "Turn microphone on" : "Turn microphone off"
+                      }
+                      title={isMicMuted ? "Turn mic on" : "Turn mic off"}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-lg backdrop-blur transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                        !isVoiceConnected || isMicMuted
+                          ? "border-red-500/70 bg-black/75 text-red-300 hover:bg-red-600/30"
+                          : "border-emerald-400/70 bg-emerald-600/85 text-white hover:bg-emerald-500"
+                      }`}
+                    >
+                      {isConnectingVoice ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : isMicMuted ? (
+                        <MicOff size={14} />
+                      ) : (
+                        <Mic size={14} />
+                      )}
+                      <span>{isMicMuted ? "Mic Off" : "Mic On"}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleFullscreen}
+                      aria-label={
+                        isFullscreen ? "Exit fullscreen" : "Enter fullscreen"
+                      }
+                      title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-zinc-700 bg-black/75 text-zinc-200 shadow-lg backdrop-blur transition hover:border-red-500"
+                    >
+                      {isFullscreen ? (
+                        <Minimize size={14} />
+                      ) : (
+                        <Maximize size={14} />
+                      )}
+                    </button>
                   </div>
 
                   {!isSharingLocal &&

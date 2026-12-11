@@ -52,6 +52,7 @@ function WatchRoom() {
   const [joinRequests, setJoinRequests] = useState([]);
   const [selfSocketId, setSelfSocketId] = useState("");
   const [audioUnlockVersion, setAudioUnlockVersion] = useState(0);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const videoTypeRef = useRef("cloudinary");
   const roomVideoStateRef = useRef({
@@ -442,6 +443,22 @@ function WatchRoom() {
     }
   };
 
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(
+        Boolean(
+          document.fullscreenElement &&
+            document.fullscreenElement === videoContainerRef.current
+        )
+      );
+    };
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
+  }, []);
+
   const youtubeVideoId =
     videoType === "youtube" ? getYouTubeVideoId(videoUrl) : "";
   const canControlPlayback = isAdmin || controlAllow;
@@ -478,7 +495,7 @@ function WatchRoom() {
   };
 
   return (
-    <main className="min-h-screen bg-black text-white">
+    <main className="min-h-screen overflow-x-hidden bg-black text-white">
       <Navbar
         rightContent={
           <button
@@ -607,7 +624,11 @@ function WatchRoom() {
             {/* Video Player */}
             <div
               ref={videoContainerRef}
-              className="mt-4 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl sm:mt-6 sm:rounded-3xl"
+              className={
+                isFullscreen
+                  ? "flex h-dvh w-screen items-center justify-center overflow-hidden bg-black"
+                  : "mt-4 overflow-hidden rounded-2xl border border-zinc-800 bg-black shadow-2xl sm:mt-6 sm:rounded-3xl"
+              }
             >
               {!videoUrl ? (
                 <div className="flex aspect-video flex-col items-center justify-center gap-3 text-zinc-400">
@@ -631,7 +652,11 @@ function WatchRoom() {
                         rel: 0,
                       },
                     }}
-                    className="aspect-video w-full"
+                    className={
+                      isFullscreen
+                        ? "h-full w-full"
+                        : "aspect-video max-h-[75dvh] w-full"
+                    }
                     iframeClassName="h-full w-full"
                   />
                 ) : (
@@ -654,7 +679,11 @@ function WatchRoom() {
                   onPlay={handleAdminPlay}
                   onPause={handleAdminPause}
                   onSeeked={handleAdminSeek}
-                  className="aspect-video w-full bg-black"
+                  className={
+                    isFullscreen
+                      ? "h-full w-full bg-black object-contain"
+                      : "max-h-[75dvh] w-full bg-black object-contain"
+                  }
                 />
               )}
             </div>
