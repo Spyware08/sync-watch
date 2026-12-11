@@ -53,6 +53,7 @@ function WatchRoom() {
   const [selfSocketId, setSelfSocketId] = useState("");
   const [audioUnlockVersion, setAudioUnlockVersion] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [videoAspect, setVideoAspect] = useState(16 / 9);
 
   const videoTypeRef = useRef("cloudinary");
   const roomVideoStateRef = useRef({
@@ -322,12 +323,24 @@ function WatchRoom() {
     return () => clearInterval(timer);
   }, [roomId, isAdmin, getCurrentTime]);
 
-  const handleCloudinaryLoadedMetadata = async () => {
+  const handleCloudinaryLoadedMetadata = async (event) => {
+    const { videoWidth, videoHeight } = event.currentTarget;
+    if (videoWidth > 0 && videoHeight > 0) {
+      setVideoAspect(videoWidth / videoHeight);
+    }
+
     const { currentTime, isPlaying } = roomVideoStateRef.current;
     setCurrentTime(currentTime);
 
     if (isPlaying) {
       await playVideo();
+    }
+  };
+
+  const handleCloudinaryResize = (event) => {
+    const { videoWidth, videoHeight } = event.currentTarget;
+    if (videoWidth > 0 && videoHeight > 0) {
+      setVideoAspect(videoWidth / videoHeight);
     }
   };
 
@@ -436,26 +449,42 @@ function WatchRoom() {
     const container = videoContainerRef.current;
     if (!container) return;
 
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
+    const activeFullscreenEl =
+      document.fullscreenElement || document.webkitFullscreenElement;
+
+    if (activeFullscreenEl) {
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
     } else if (container.requestFullscreen) {
       container.requestFullscreen().catch(() => {});
+    } else if (container.webkitRequestFullscreen) {
+      container.webkitRequestFullscreen();
     }
   };
 
   useEffect(() => {
     const handleFullscreenChange = () => {
+      const activeFullscreenEl =
+        document.fullscreenElement || document.webkitFullscreenElement;
       setIsFullscreen(
         Boolean(
-          document.fullscreenElement &&
-            document.fullscreenElement === videoContainerRef.current
+          activeFullscreenEl &&
+            activeFullscreenEl === videoContainerRef.current
         )
       );
     };
 
     document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener(
+        "webkitfullscreenchange",
+        handleFullscreenChange
+      );
     };
   }, []);
 
@@ -624,10 +653,22 @@ function WatchRoom() {
             {/* Video Player */}
             <div
               ref={videoContainerRef}
+              style={
+                !isFullscreen && videoUrl
+                  ? {
+                      width: `min(100%, calc(80dvh * ${
+                        videoType === "youtube" ? 16 / 9 : videoAspect
+                      }))`,
+                      aspectRatio: String(
+                        videoType === "youtube" ? 16 / 9 : videoAspect
+                      ),
+                    }
+                  : undefined
+              }
               className={
                 isFullscreen
-                  ? "flex h-dvh w-screen items-center justify-center overflow-hidden bg-black"
-                  : "mt-4 overflow-hidden rounded-2xl border border-zinc-800 bg-black shadow-2xl sm:mt-6 sm:rounded-3xl"
+                  ? "flex h-full w-full items-center justify-center overflow-hidden bg-black"
+                  : "mx-auto mt-4 w-full overflow-hidden rounded-2xl border border-zinc-800 bg-black shadow-2xl sm:mt-6 sm:rounded-3xl"
               }
             >
               {!videoUrl ? (
@@ -652,11 +693,7 @@ function WatchRoom() {
                         rel: 0,
                       },
                     }}
-                    className={
-                      isFullscreen
-                        ? "h-full w-full"
-                        : "aspect-video max-h-[75dvh] w-full"
-                    }
+                    className="h-full w-full"
                     iframeClassName="h-full w-full"
                   />
                 ) : (
@@ -673,17 +710,14 @@ function WatchRoom() {
                   playsInline
                   preload="auto"
                   onLoadedMetadata={handleCloudinaryLoadedMetadata}
+                  onResize={handleCloudinaryResize}
                   onVolumeChange={(event) => {
                     setIsMuted(event.currentTarget.muted);
                   }}
                   onPlay={handleAdminPlay}
                   onPause={handleAdminPause}
                   onSeeked={handleAdminSeek}
-                  className={
-                    isFullscreen
-                      ? "h-full w-full bg-black object-contain"
-                      : "max-h-[75dvh] w-full bg-black object-contain"
-                  }
+                  className="block h-full w-full bg-black object-contain"
                 />
               )}
             </div>

@@ -52,6 +52,8 @@ function ScreenShareRoom() {
   const [isStreamMuted, setIsStreamMuted] = useState(false);
   const [streamAutoplayBlocked, setStreamAutoplayBlocked] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [videoAspect, setVideoAspect] = useState(16 / 9);
+  const [videoFitMode, setVideoFitMode] = useState("contain");
   const isStreamMutedRef = useRef(false);
 
   const {
@@ -264,30 +266,53 @@ function ScreenShareRoom() {
     }
   };
 
+  const handleVideoGeometryChange = (event) => {
+    const { videoWidth, videoHeight } = event.currentTarget;
+    if (videoWidth > 0 && videoHeight > 0) {
+      setVideoAspect(videoWidth / videoHeight);
+    }
+  };
+
   const handleFullscreen = () => {
     const container = videoContainerRef.current;
     if (!container) return;
 
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
+    const activeFullscreenEl =
+      document.fullscreenElement || document.webkitFullscreenElement;
+
+    if (activeFullscreenEl) {
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
     } else if (container.requestFullscreen) {
       container.requestFullscreen().catch(() => {});
+    } else if (container.webkitRequestFullscreen) {
+      container.webkitRequestFullscreen();
     }
   };
 
   useEffect(() => {
     const handleFullscreenChange = () => {
+      const activeFullscreenEl =
+        document.fullscreenElement || document.webkitFullscreenElement;
       setIsFullscreen(
         Boolean(
-          document.fullscreenElement &&
-            document.fullscreenElement === videoContainerRef.current
+          activeFullscreenEl &&
+            activeFullscreenEl === videoContainerRef.current
         )
       );
     };
 
     document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
     return () => {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      document.removeEventListener(
+        "webkitfullscreenchange",
+        handleFullscreenChange
+      );
     };
   }, []);
 
@@ -462,10 +487,18 @@ function ScreenShareRoom() {
             {/* Screen Share Stage */}
             <div
               ref={videoContainerRef}
+              style={
+                !isFullscreen && activeStream
+                  ? {
+                      width: `min(100%, calc(80dvh * ${videoAspect}))`,
+                      aspectRatio: String(videoAspect),
+                    }
+                  : undefined
+              }
               className={
                 isFullscreen
-                  ? "relative flex h-dvh w-screen items-center justify-center overflow-hidden bg-black"
-                  : "relative mt-4 overflow-hidden rounded-2xl border border-zinc-800 bg-black shadow-2xl sm:mt-6 sm:rounded-3xl"
+                  ? "relative flex h-full w-full items-center justify-center overflow-hidden bg-black"
+                  : "relative mx-auto mt-4 w-full overflow-hidden rounded-2xl border border-zinc-800 bg-black shadow-2xl sm:mt-6 sm:rounded-3xl"
               }
             >
               {activeStream ? (
@@ -475,10 +508,16 @@ function ScreenShareRoom() {
                     autoPlay
                     playsInline
                     muted={isSharingLocal || isStreamMuted}
+                    onLoadedMetadata={handleVideoGeometryChange}
+                    onResize={handleVideoGeometryChange}
                     className={
                       isFullscreen
-                        ? "h-full w-full bg-black object-contain"
-                        : "max-h-[75dvh] w-full bg-black object-contain"
+                        ? `h-full w-full bg-black ${
+                            videoFitMode === "cover"
+                              ? "object-cover"
+                              : "object-contain"
+                          }`
+                        : "block h-full w-full bg-black object-contain"
                     }
                   />
 
@@ -524,6 +563,20 @@ function ScreenShareRoom() {
                       )}
                       <span>{isMicMuted ? "Mic Off" : "Mic On"}</span>
                     </button>
+
+                    {isFullscreen && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setVideoFitMode((prev) =>
+                            prev === "contain" ? "cover" : "contain"
+                          )
+                        }
+                        className="cursor-pointer rounded-full border border-zinc-700 bg-black/75 px-3 py-1.5 text-xs font-semibold text-zinc-200 shadow-lg backdrop-blur transition hover:border-red-500"
+                      >
+                        {videoFitMode === "cover" ? "Fit" : "Fill"}
+                      </button>
+                    )}
 
                     <button
                       type="button"
