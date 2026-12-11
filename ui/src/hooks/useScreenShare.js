@@ -132,47 +132,6 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
     Boolean(navigator.mediaDevices) &&
     typeof navigator.mediaDevices.getDisplayMedia === "function";
 
-  const startStreamBroadcast = useCallback(
-    (stream, { warnIfNoAudio = false } = {}) => {
-      if (!stream) return;
-
-      closeViewerPeer();
-      stopLocalCapture();
-
-      const hasAudio = stream.getAudioTracks().length > 0;
-      const myId = selfSocketIdRef.current || socket.id || "";
-
-      if (!hasAudio && warnIfNoAudio) {
-        setScreenNotice(
-          "No audio was included in your screen share. To send video audio to others, choose a Browser Tab or Entire Screen and turn on 'Share audio' (single app windows do not share audio) — or use Share Local Video."
-        );
-      } else {
-        setScreenNotice("");
-      }
-
-      const videoTrack = stream.getVideoTracks()[0];
-      if (videoTrack) {
-        videoTrack.onended = () => {
-          stopScreenShare();
-        };
-      }
-
-      localStreamRef.current = stream;
-      isSharingLocalRef.current = true;
-      setLocalStream(stream);
-      setIsSharingLocal(true);
-      setIsScreenSharing(true);
-      setScreenSharerId(myId);
-      setScreenHasAudio(hasAudio);
-
-      socket.emit("screen-share-start", {
-        roomId,
-        hasAudio,
-      });
-    },
-    [closeViewerPeer, stopLocalCapture, stopScreenShare, socket, roomId]
-  );
-
   const startScreenShare = useCallback(async () => {
     if (typeof window !== "undefined" && !window.isSecureContext) {
       setScreenError("Screen sharing requires an HTTPS connection.");
@@ -229,23 +188,44 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
         return;
       }
 
-      startStreamBroadcast(stream, { warnIfNoAudio: true });
+      closeViewerPeer();
+      stopLocalCapture();
+
+      const hasAudio = stream.getAudioTracks().length > 0;
+      const myId = selfSocketIdRef.current || socket.id || "";
+
+      if (!hasAudio) {
+        setScreenNotice(
+          "No audio was included in your screen share. To send video audio to others, choose a Browser Tab or Entire Screen and turn on 'Share audio' (single app windows do not share audio)."
+        );
+      }
+
+      const videoTrack = stream.getVideoTracks()[0];
+      if (videoTrack) {
+        videoTrack.onended = () => {
+          stopScreenShare();
+        };
+      }
+
+      localStreamRef.current = stream;
+      isSharingLocalRef.current = true;
+      setLocalStream(stream);
+      setIsSharingLocal(true);
+      setIsScreenSharing(true);
+      setScreenSharerId(myId);
+      setScreenHasAudio(hasAudio);
+
+      socket.emit("screen-share-start", {
+        roomId,
+        hasAudio,
+      });
     } catch (error) {
       const message = getFriendlyScreenShareError(error);
       if (message) {
         setScreenError(message);
       }
     }
-  }, [startStreamBroadcast]);
-
-  const startCustomStreamShare = useCallback(
-    (stream) => {
-      setScreenError("");
-      setScreenNotice("");
-      startStreamBroadcast(stream, { warnIfNoAudio: false });
-    },
-    [startStreamBroadcast]
-  );
+  }, [closeViewerPeer, stopLocalCapture, stopScreenShare, socket, roomId]);
 
   const createSharerPeerAndSendOffer = useCallback(
     async (viewerId) => {
@@ -544,10 +524,8 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
     canBroadcastScreen,
     isSecureContext: isSecure,
     setScreenError,
-    setScreenNotice,
     syncInitialShareState,
     startScreenShare,
-    startCustomStreamShare,
     stopScreenShare,
   };
 }
