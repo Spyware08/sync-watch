@@ -61,6 +61,8 @@ function ScreenShareRoom() {
     screenHasAudio,
     screenError,
     screenNotice,
+    canBroadcastScreen,
+    isSecureContext,
     syncInitialShareState,
     startScreenShare,
     stopScreenShare,
@@ -481,18 +483,24 @@ function ScreenShareRoom() {
                   </div>
 
                   <h2 className="text-xl font-bold text-white sm:text-2xl">
-                    {canShareScreen
-                      ? "Ready to Share Your Screen"
-                      : "Waiting for Screen Share"}
+                    {!canBroadcastScreen
+                      ? "Ready to Watch Screen Share"
+                      : canShareScreen
+                        ? "Ready to Share Your Screen"
+                        : "Waiting for Screen Share"}
                   </h2>
 
                   <p className="mt-2 max-w-md text-xs leading-5 text-zinc-400 sm:text-sm">
-                    {canShareScreen
-                      ? "Share a browser tab, application window, or entire display in real time with system/tab audio."
-                      : "The host has not started sharing yet. Once they share, their screen will appear here automatically."}
+                    {!isSecureContext
+                      ? "Open this room over HTTPS to enable live audio and voice chat."
+                      : !canBroadcastScreen
+                        ? "Mobile browsers cannot broadcast their screen, but you can watch live screen shares and talk in voice chat once a desktop participant starts sharing."
+                        : canShareScreen
+                          ? "Share a browser tab, application window, or entire display in real time with system/tab audio."
+                          : "The host has not started sharing yet. Once they share, their screen will appear here automatically."}
                   </p>
 
-                  {canShareScreen && (
+                  {canShareScreen && canBroadcastScreen && (
                     <button
                       type="button"
                       onClick={startScreenShare}
@@ -532,6 +540,11 @@ function ScreenShareRoom() {
                       ? " Browser muted stream audio — click Unmute Stream to hear audio."
                       : ""}
                   </span>
+                ) : !canBroadcastScreen ? (
+                  <span>
+                    Viewer mode on this device — mobile browsers can watch live
+                    screen shares and join voice chat.
+                  </span>
                 ) : canShareScreen ? (
                   <span>
                     Click Share Screen to broadcast a tab, window, or display.
@@ -555,6 +568,7 @@ function ScreenShareRoom() {
                   </button>
                 ) : (
                   canShareScreen &&
+                  canBroadcastScreen &&
                   (!isScreenSharing || isAdmin) && (
                     <button
                       type="button"

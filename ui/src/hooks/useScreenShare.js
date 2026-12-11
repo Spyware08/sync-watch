@@ -124,13 +124,26 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
     []
   );
 
+  const isSecure =
+    typeof window !== "undefined" ? Boolean(window.isSecureContext) : true;
+  const canBroadcastScreen =
+    isSecure &&
+    typeof navigator !== "undefined" &&
+    Boolean(navigator.mediaDevices) &&
+    typeof navigator.mediaDevices.getDisplayMedia === "function";
+
   const startScreenShare = useCallback(async () => {
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      setScreenError("Screen sharing requires an HTTPS connection.");
+      return;
+    }
+
     if (
       !navigator.mediaDevices ||
       typeof navigator.mediaDevices.getDisplayMedia !== "function"
     ) {
       setScreenError(
-        "Screen sharing requires HTTPS or a supported desktop browser."
+        "Screen sharing is not supported on mobile browsers. Open on a desktop browser to share your screen — you can still watch shared screens here."
       );
       return;
     }
@@ -477,6 +490,8 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
     screenHasAudio,
     screenError,
     screenNotice,
+    canBroadcastScreen,
+    isSecureContext: isSecure,
     setScreenError,
     syncInitialShareState,
     startScreenShare,
