@@ -308,7 +308,7 @@ export function useVoiceChat({ roomId, socket, isRoomReady, selfSocketId }) {
   }, [ensureAudioContext, audioPlaybackBlocked]);
 
   const joinVoice = useCallback(
-    async ({ startMuted = false } = {}) => {
+    async ({ startMuted = true, acquireMic = false } = {}) => {
       if (isVoiceJoinedRef.current || isConnectingVoiceRef.current) return;
 
       isConnectingVoiceRef.current = true;
@@ -317,7 +317,14 @@ export function useVoiceChat({ roomId, socket, isRoomReady, selfSocketId }) {
       ensureAudioContext();
 
       try {
-        const { stream, errorMessage } = await acquireMicStream();
+        let stream = null;
+        let errorMessage = "";
+
+        if (acquireMic) {
+          const result = await acquireMicStream();
+          stream = result.stream;
+          errorMessage = result.errorMessage;
+        }
 
         if (isUnmountedRef.current) {
           if (stream) {
@@ -341,7 +348,7 @@ export function useVoiceChat({ roomId, socket, isRoomReady, selfSocketId }) {
           isMicMutedRef.current = true;
           setHasMicStream(false);
           setIsMicMuted(true);
-          if (errorMessage) {
+          if (acquireMic && errorMessage) {
             setVoiceNotice(errorMessage);
           }
         }
@@ -385,7 +392,7 @@ export function useVoiceChat({ roomId, socket, isRoomReady, selfSocketId }) {
     setAudioPlaybackBlocked(false);
 
     if (!isVoiceJoinedRef.current) {
-      await joinVoice({ startMuted: false });
+      await joinVoice({ startMuted: false, acquireMic: true });
       return;
     }
 
@@ -649,7 +656,7 @@ export function useVoiceChat({ roomId, socket, isRoomReady, selfSocketId }) {
     if (hasAutoJoinedRef.current) return;
     const timer = setTimeout(() => {
       hasAutoJoinedRef.current = true;
-      void joinVoice({ startMuted: false });
+      void joinVoice({ startMuted: true, acquireMic: false });
     }, 0);
     return () => clearTimeout(timer);
   }, [isRoomReady, joinVoice, leaveVoice]);

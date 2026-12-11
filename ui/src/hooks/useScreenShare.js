@@ -132,52 +132,22 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
     Boolean(navigator.mediaDevices) &&
     typeof navigator.mediaDevices.getDisplayMedia === "function";
 
-  const startScreenShare = useCallback(async () => {
-    if (typeof window !== "undefined" && !window.isSecureContext) {
-      setScreenError("Screen sharing requires an HTTPS connection.");
-      return;
-    }
+  const startStreamBroadcast = useCallback(
+    (stream, { warnIfNoAudio = false } = {}) => {
+      if (!stream) return;
 
-    if (
-      !navigator.mediaDevices ||
-      typeof navigator.mediaDevices.getDisplayMedia !== "function"
-    ) {
-      setScreenError(
-        "Screen sharing is not supported on mobile browsers. Open on a desktop browser to share your screen — you can still watch shared screens here."
-      );
-      return;
-    }
-
-    setScreenError("");
-    setScreenNotice("");
-
-    try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { cursor: "always" },
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-        systemAudio: "include",
-      });
-
-      if (isUnmountedRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-
-      // Close any previous viewer or sharer connections before broadcasting
       closeViewerPeer();
       stopLocalCapture();
 
       const hasAudio = stream.getAudioTracks().length > 0;
       const myId = selfSocketIdRef.current || socket.id || "";
 
-      if (!hasAudio) {
+      if (!hasAudio && warnIfNoAudio) {
         setScreenNotice(
-          "No audio was included in your screen share. To send video audio to others, choose a Browser Tab or Entire Screen and turn on 'Share audio' (single app windows do not share audio)."
+          "No audio was included in your screen share. To send video audio to others, choose a Browser Tab or Entire Screen and turn on 'Share audio' (single app windows do not share audio) — or use Share Local Video."
         );
+      } else {
+        setScreenNotice("");
       }
 
       const videoTrack = stream.getVideoTracks()[0];
@@ -199,13 +169,83 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
         roomId,
         hasAudio,
       });
+    },
+    [closeViewerPeer, stopLocalCapture, stopScreenShare, socket, roomId]
+  );
+
+  const startScreenShare = useCallback(async () => {
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      setScreenError("Screen sharing requires an HTTPS connection.");
+      return;
+    }
+
+    if (
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getDisplayMedia !== "function"
+    ) {
+      setScreenError(
+        "Screen sharing is not supported on mobile browsers. Open on a desktop browser to share your screen — you can still watch shared screens here."
+      );
+      return;
+    }
+
+    setScreenError("");
+    setScreenNotice("");
+
+    try {
+      const baseDisplayOptions = {
+        video: { cursor: "always" },
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+        systemAudio: "include",
+      };
+
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          ...baseDisplayOptions,
+          windowAudio: "window",
+        });
+      } catch (err) {
+        if (err?.name !== "TypeError") throw err;
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({
+            ...baseDisplayOptions,
+            windowAudio: "system",
+          });
+        } catch (fallbackErr) {
+          if (fallbackErr?.name !== "TypeError") throw fallbackErr;
+          stream = await navigator.mediaDevices.getDisplayMedia(
+            baseDisplayOptions
+          );
+        }
+      }
+
+      if (isUnmountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      startStreamBroadcast(stream, { warnIfNoAudio: true });
     } catch (error) {
       const message = getFriendlyScreenShareError(error);
       if (message) {
         setScreenError(message);
       }
     }
-  }, [closeViewerPeer, stopLocalCapture, stopScreenShare, socket, roomId]);
+  }, [startStreamBroadcast]);
+
+  const startCustomStreamShare = useCallback(
+    (stream) => {
+      setScreenError("");
+      setScreenNotice("");
+      startStreamBroadcast(stream, { warnIfNoAudio: false });
+    },
+    [startStreamBroadcast]
+  );
 
   const createSharerPeerAndSendOffer = useCallback(
     async (viewerId) => {
@@ -504,8 +544,10 @@ export function useScreenShare({ roomId, socket, isRoomReady, selfSocketId }) {
     canBroadcastScreen,
     isSecureContext: isSecure,
     setScreenError,
+    setScreenNotice,
     syncInitialShareState,
     startScreenShare,
+    startCustomStreamShare,
     stopScreenShare,
   };
 }

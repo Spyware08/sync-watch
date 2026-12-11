@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Crown,
+  Film,
   Loader2,
   LogOut,
   Maximize,
@@ -37,6 +38,9 @@ function ScreenShareRoom() {
 
   const videoContainerRef = useRef(null);
   const screenVideoRef = useRef(null);
+  const localFileVideoRef = useRef(null);
+  const localFileInputRef = useRef(null);
+  const capturedVideoUrlRef = useRef("");
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [controlAllow, setControlAllow] = useState(false);
@@ -50,6 +54,8 @@ function ScreenShareRoom() {
   const [audioUnlockVersion, setAudioUnlockVersion] = useState(0);
   const [isStreamMuted, setIsStreamMuted] = useState(false);
   const [streamAutoplayBlocked, setStreamAutoplayBlocked] = useState(false);
+  const [localVideoUrl, setLocalVideoUrl] = useState("");
+  const [localVideoName, setLocalVideoName] = useState("");
   const isStreamMutedRef = useRef(false);
 
   const {
@@ -64,8 +70,10 @@ function ScreenShareRoom() {
     screenNotice,
     canBroadcastScreen,
     isSecureContext,
+    setScreenError,
     syncInitialShareState,
     startScreenShare,
+    startCustomStreamShare,
     stopScreenShare,
   } = useScreenShare({
     roomId,
@@ -304,7 +312,98 @@ function ScreenShareRoom() {
     toggleVoiceAudio();
   };
 
+  const cleanupLocalVideoFile = () => {
+    if (localFileVideoRef.current) {
+      localFileVideoRef.current.pause();
+    }
+    if (localVideoUrl) {
+      URL.revokeObjectURL(localVideoUrl);
+    }
+    capturedVideoUrlRef.current = "";
+    setLocalVideoUrl("");
+    setLocalVideoName("");
+  };
+
+  useEffect(() => {
+    return () => {
+      if (localVideoUrl) {
+        URL.revokeObjectURL(localVideoUrl);
+      }
+    };
+  }, [localVideoUrl]);
+
+  useEffect(() => {
+    if (
+      !localVideoUrl ||
+      isSharingLocal ||
+      capturedVideoUrlRef.current !== localVideoUrl
+    ) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      if (localFileVideoRef.current) {
+        localFileVideoRef.current.pause();
+      }
+      capturedVideoUrlRef.current = "";
+      setLocalVideoUrl("");
+      setLocalVideoName("");
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [localVideoUrl, isSharingLocal]);
+
+  const handleStopAllSharing = () => {
+    stopScreenShare();
+    cleanupLocalVideoFile();
+  };
+
+  const handleStartScreenShare = async () => {
+    cleanupLocalVideoFile();
+    await startScreenShare();
+  };
+
+  const handleLocalVideoSelected = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (isSharingLocal) {
+      stopScreenShare();
+    }
+    cleanupLocalVideoFile();
+
+    const objectUrl = URL.createObjectURL(file);
+    setScreenError("");
+    setLocalVideoUrl(objectUrl);
+    setLocalVideoName(file.name);
+  };
+
+  const handleLocalVideoPlaying = () => {
+    const videoEl = localFileVideoRef.current;
+    if (!videoEl || !localVideoUrl || capturedVideoUrlRef.current === localVideoUrl) {
+      return;
+    }
+
+    const captureFn = videoEl.captureStream || videoEl.mozCaptureStream;
+    if (typeof captureFn !== "function") {
+      setScreenError("This browser does not support streaming local video files.");
+      cleanupLocalVideoFile();
+      return;
+    }
+
+    const stream = captureFn.call(videoEl);
+    if (!stream || stream.getVideoTracks().length === 0) return;
+
+    capturedVideoUrlRef.current = localVideoUrl;
+    startCustomStreamShare(stream);
+  };
+
   const canShareScreen = isAdmin || controlAllow;
+  const canShareLocalVideo =
+    typeof HTMLMediaElement !== "undefined" &&
+    (typeof HTMLMediaElement.prototype.captureStream === "function" ||
+      typeof HTMLMediaElement.prototype.mozCaptureStream === "function");
   const someoneElseSharing =
     isScreenSharing && Boolean(screenSharerId) && !isSharingLocal;
 
@@ -446,7 +545,33 @@ function ScreenShareRoom() {
               ref={videoContainerRef}
               className="relative mt-4 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-2xl sm:mt-6 sm:rounded-3xl"
             >
-              {activeStream ? (
+              {localVideoUrl ? (
+                <>
+                  <video
+                    key={localVideoUrl}
+                    ref={localFileVideoRef}
+                    src={localVideoUrl}
+                    controls
+                    autoPlay
+                    playsInline
+                    onPlaying={handleLocalVideoPlaying}
+                    onError={() => {
+                      setScreenError(
+                        "Could not play this video format in the browser. Try MP4 or WebM."
+                      );
+                      handleStopAllSharing();
+                    }}
+                    className="aspect-video w-full bg-black object-contain"
+                  />
+
+                  <div className="pointer-events-none absolute left-3 top-3 flex flex-wrap items-center gap-2 sm:left-4 sm:top-4">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600/90 px-3 py-1 text-xs font-semibold text-white shadow">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
+                      Streaming: {localVideoName || "Local Video"}
+                    </span>
+                  </div>
+                </>
+              ) : activeStream ? (
                 <>
                   <video
                     ref={screenVideoRef}
@@ -522,16 +647,29 @@ function ScreenShareRoom() {
                           : "The host has not started sharing yet. Once they share, their screen will appear here automatically."}
                   </p>
 
-                  {canShareScreen && canBroadcastScreen && (
-                    <button
-                      type="button"
-                      onClick={startScreenShare}
-                      className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-red-500 sm:text-base"
-                    >
-                      <MonitorUp size={18} />
-                      Share Your Screen
-                    </button>
-                  )}
+                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                    {canShareScreen && canBroadcastScreen && (
+                      <button
+                        type="button"
+                        onClick={handleStartScreenShare}
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-red-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-red-500 sm:text-base"
+                      >
+                        <MonitorUp size={18} />
+                        Share Your Screen
+                      </button>
+                    )}
+
+                    {canShareScreen && canShareLocalVideo && (
+                      <button
+                        type="button"
+                        onClick={() => localFileInputRef.current?.click()}
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-5 py-3 text-sm font-semibold text-white transition hover:border-red-500 hover:bg-zinc-800 sm:text-base"
+                      >
+                        <Film size={18} className="text-red-400" />
+                        Share Local Video
+                      </button>
+                    )}
+                  </div>
 
                   {isAdmin && !canBroadcastScreen && !controlAllow && (
                     <button
@@ -590,10 +728,18 @@ function ScreenShareRoom() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {isSharingLocal ? (
+                <input
+                  ref={localFileInputRef}
+                  type="file"
+                  accept="video/*"
+                  onChange={handleLocalVideoSelected}
+                  className="hidden"
+                />
+
+                {isSharingLocal || localVideoUrl ? (
                   <button
                     type="button"
-                    onClick={stopScreenShare}
+                    onClick={handleStopAllSharing}
                     className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-red-500 bg-red-600 px-4 text-sm font-semibold text-white transition hover:bg-red-500"
                   >
                     <MonitorOff size={16} />
@@ -601,16 +747,30 @@ function ScreenShareRoom() {
                   </button>
                 ) : (
                   canShareScreen &&
-                  canBroadcastScreen &&
                   (!isScreenSharing || isAdmin) && (
-                    <button
-                      type="button"
-                      onClick={startScreenShare}
-                      className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white transition hover:bg-red-500"
-                    >
-                      <MonitorUp size={16} />
-                      {isScreenSharing ? "Take Over Share" : "Share Screen"}
-                    </button>
+                    <>
+                      {canBroadcastScreen && (
+                        <button
+                          type="button"
+                          onClick={handleStartScreenShare}
+                          className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white transition hover:bg-red-500"
+                        >
+                          <MonitorUp size={16} />
+                          {isScreenSharing ? "Take Over Share" : "Share Screen"}
+                        </button>
+                      )}
+
+                      {canShareLocalVideo && (
+                        <button
+                          type="button"
+                          onClick={() => localFileInputRef.current?.click()}
+                          className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 text-sm font-semibold text-white transition hover:border-red-500 hover:bg-zinc-800"
+                        >
+                          <Film size={16} className="text-red-400" />
+                          Share Local Video
+                        </button>
+                      )}
+                    </>
                   )
                 )}
 
