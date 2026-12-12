@@ -11,11 +11,11 @@ import {
   Upload,
   Video,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
-import socket from "../../api/socket";
-import { getVideosApi, uploadVideoApi } from "../../api/videoApi";
-import { useToast } from "../../context/toastState";
-import { getYouTubeVideoId } from "../../utils/youtube";
+import Navbar from "../components/Navbar";
+import socket from "../api/socket";
+import { getVideosApi, uploadVideoApi } from "../api/videoApi";
+import { useToast } from "../context/toastState";
+import { getYouTubeVideoId } from "../utils/youtube";
 
 function formatDuration(seconds) {
   const total = Math.round(seconds || 0);

@@ -19,13 +19,13 @@ import {
   User,
   UserPlus,
 } from "lucide-react";
-import { useAuth } from "../../context/authState";
-import { useToast } from "../../context/toastState";
+import { useAuth } from "../context/authState";
+import { useToast } from "../context/toastState";
 import {
   getSupabaseClient,
   isGoogleProviderEnabled,
   resolveOAuthCallbackSession,
-} from "../../lib/supabase";
+} from "../lib/supabase";
 
 const OAUTH_REDIRECT_STORAGE_KEY = "syncwatch_oauth_redirect";
 

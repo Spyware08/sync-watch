@@ -10,10 +10,10 @@ import {
   Radio,
   Users,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
-import WaitingApprovalCard from "../../components/WaitingApprovalCard";
-import socket from "../../api/socket";
-import { useAuth } from "../../context/authState";
+import Navbar from "../components/Navbar";
+import WaitingApprovalCard from "../components/WaitingApprovalCard";
+import socket from "../api/socket";
+import { useAuth } from "../context/authState";
 
 const GUEST_NAME_STORAGE_KEY = "syncwatch_guest_name";
 

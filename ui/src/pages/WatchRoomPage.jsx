@@ -17,18 +17,18 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
-import VoiceChatBar from "../../components/VoiceChatBar";
-import JoinRequestsBanner from "../../components/JoinRequestsBanner";
-import WaitingApprovalCard from "../../components/WaitingApprovalCard";
-import socket from "../../api/socket";
-import { useToast } from "../../context/toastState";
-import { useVoiceChat } from "../../hooks/useVoiceChat";
-import { getYouTubeVideoId } from "../../utils/youtube";
+import Navbar from "../components/Navbar";
+import VoiceChatBar from "../components/VoiceChatBar";
+import JoinRequestsBanner from "../components/JoinRequestsBanner";
+import WaitingApprovalCard from "../components/WaitingApprovalCard";
+import socket from "../api/socket";
+import { useToast } from "../context/toastState";
+import { useVoiceChat } from "../hooks/useVoiceChat";
+import { getYouTubeVideoId } from "../utils/youtube";
 import {
   cancelScheduledLeaveRoom,
   scheduleLeaveRoom,
-} from "../../utils/roomLeave";
+} from "../utils/roomLeave";
 
 function WatchRoom() {
   const { roomId } = useParams();

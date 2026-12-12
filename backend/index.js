@@ -8,8 +8,8 @@ import { Server } from "socket.io";
 import "./config/cloudinary.js";
 import { initDb } from "./config/db.js";
 import setupWatchRoomSocket from "./socket/watchRoomSocket.js";
-import videoRoutes from "./route/videoRoutes.js";
-import authRoutes from "./route/authRoutes.js";
+import videoRoutes from "./routes/videoRoutes.js";
+import authRoutes from "./routes/authRoutes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

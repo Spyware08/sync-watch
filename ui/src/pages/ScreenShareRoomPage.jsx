@@ -20,18 +20,18 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
-import VoiceChatBar from "../../components/VoiceChatBar";
-import JoinRequestsBanner from "../../components/JoinRequestsBanner";
-import WaitingApprovalCard from "../../components/WaitingApprovalCard";
-import socket from "../../api/socket";
-import { useToast } from "../../context/toastState";
-import { useVoiceChat } from "../../hooks/useVoiceChat";
-import { useScreenShare } from "../../hooks/useScreenShare";
+import Navbar from "../components/Navbar";
+import VoiceChatBar from "../components/VoiceChatBar";
+import JoinRequestsBanner from "../components/JoinRequestsBanner";
+import WaitingApprovalCard from "../components/WaitingApprovalCard";
+import socket from "../api/socket";
+import { useToast } from "../context/toastState";
+import { useVoiceChat } from "../hooks/useVoiceChat";
+import { useScreenShare } from "../hooks/useScreenShare";
 import {
   cancelScheduledLeaveRoom,
   scheduleLeaveRoom,
-} from "../../utils/roomLeave";
+} from "../utils/roomLeave";
 
 function ScreenShareRoom() {
   const { roomId } = useParams();

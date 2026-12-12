@@ -12,9 +12,9 @@ import {
   Users,
   Volume2,
 } from "lucide-react";
-import Navbar from "../../components/Navbar";
-import socket from "../../api/socket";
-import { useToast } from "../../context/toastState";
+import Navbar from "../components/Navbar";
+import socket from "../api/socket";
+import { useToast } from "../context/toastState";
 
 function CreateScreenShare() {
   const [roomId, setRoomId] = useState("");
