@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import socket from "../../api/socket";
+import { useToast } from "../../context/toastState";
 
 function CreateScreenShare() {
   const [roomId, setRoomId] = useState("");
@@ -22,6 +23,7 @@ function CreateScreenShare() {
   const [error, setError] = useState("");
 
   const navigate = useNavigate();
+  const toast = useToast();
 
   const handleCreateScreenShare = (event) => {
     event.preventDefault();
@@ -39,6 +41,10 @@ function CreateScreenShare() {
     const handleCreated = ({ roomId: createdRoomId }) => {
       socket.off("room-error", handleRoomError);
       setCreating(false);
+      toast.success(
+        "Room created",
+        `Screen share room "${createdRoomId}" is ready.`
+      );
       navigate(`/screen-share/${createdRoomId}`);
     };
 
@@ -76,7 +82,7 @@ function CreateScreenShare() {
             <button
               type="button"
               onClick={() => navigate("/join-room")}
-              className="cursor-pointer rounded-xl border border-zinc-700 px-3.5 py-2 text-xs font-medium transition hover:border-red-500 hover:bg-zinc-900 sm:px-5 sm:text-sm"
+              className="hidden cursor-pointer rounded-xl border border-zinc-700 px-3.5 py-2 text-xs font-medium transition hover:border-red-500 hover:bg-zinc-900 sm:inline-flex sm:px-5 sm:text-sm"
             >
               Join Room
             </button>

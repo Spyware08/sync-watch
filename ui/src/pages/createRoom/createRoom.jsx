@@ -14,6 +14,7 @@ import {
 import Navbar from "../../components/Navbar";
 import socket from "../../api/socket";
 import { getVideosApi, uploadVideoApi } from "../../api/videoApi";
+import { useToast } from "../../context/toastState";
 import { getYouTubeVideoId } from "../../utils/youtube";
 
 function formatDuration(seconds) {
@@ -39,6 +40,7 @@ function CreateRoom() {
   const [error, setError] = useState("");
 
   const navigate = useNavigate();
+  const toast = useToast();
 
   useEffect(() => {
     let ignore = false;
@@ -134,6 +136,7 @@ function CreateRoom() {
     const handleCreated = ({ roomId: createdRoomId }) => {
       socket.off("room-error", handleRoomError);
       setCreating(false);
+      toast.success("Room created", `Watch room "${createdRoomId}" is ready.`);
       navigate(`/watch-room/${createdRoomId}`);
     };
 
@@ -173,7 +176,7 @@ function CreateRoom() {
             <button
               type="button"
               onClick={() => navigate("/join-room")}
-              className="cursor-pointer rounded-xl border border-zinc-700 px-3.5 py-2 text-xs font-medium transition hover:border-red-500 hover:bg-zinc-900 sm:px-5 sm:text-sm"
+              className="hidden cursor-pointer rounded-xl border border-zinc-700 px-3.5 py-2 text-xs font-medium transition hover:border-red-500 hover:bg-zinc-900 sm:inline-flex sm:px-5 sm:text-sm"
             >
               Join Room
             </button>

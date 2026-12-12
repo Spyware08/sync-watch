@@ -207,7 +207,7 @@ const setupWatchRoomSocket = (io) => {
       const requesterName =
         typeof name === "string" && name.trim()
           ? name.trim().slice(0, 32)
-          : "Guest";
+          : socket.user?.name?.trim()?.slice(0, 32) || "Guest";
 
       room.pendingRequests[socket.id] = {
         socketId: socket.id,
@@ -231,6 +231,7 @@ const setupWatchRoomSocket = (io) => {
       if (!room || room.adminSocketId !== socket.id) return;
       if (!targetSocketId || !room.pendingRequests?.[targetSocketId]) return;
 
+      const pendingRequest = room.pendingRequests[targetSocketId];
       delete room.pendingRequests[targetSocketId];
 
       io.to(room.adminSocketId).emit("join-requests-updated", {
@@ -264,6 +265,12 @@ const setupWatchRoomSocket = (io) => {
         "room-state",
         buildRoomStatePayload(roomId, room, targetSocketId)
       );
+
+      targetSocket.to(roomId).emit("member-joined", {
+        socketId: targetSocketId,
+        name: pendingRequest.name || targetSocket.user?.name || "A user",
+        memberCount: room.members.length,
+      });
 
       io.to(roomId).emit("member-count", {
         count: room.members.length,

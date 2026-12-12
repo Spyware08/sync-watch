@@ -28,25 +28,27 @@ function Navbar({ rightContent, showAuth = true }) {
 
           {showAuth && !loading && (
             user ? (
-              <div className="flex items-center gap-2">
-                <span className="hidden items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 sm:inline-flex sm:text-sm">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 sm:px-3 sm:py-2 sm:text-sm">
                   {user.avatarUrl ? (
                     <img
                       src={user.avatarUrl}
                       alt={user.name}
                       referrerPolicy="no-referrer"
-                      className="h-4 w-4 rounded-full object-cover"
+                      className="h-4 w-4 shrink-0 rounded-full object-cover"
                     />
                   ) : (
-                    <User size={14} className="text-red-500" />
+                    <User size={14} className="shrink-0 text-red-500" />
                   )}
-                  <span className="max-w-28 truncate">{user.name}</span>
+                  <span className="max-w-20 truncate sm:max-w-28">
+                    {user.name}
+                  </span>
                 </span>
                 <button
                   type="button"
                   onClick={logout}
                   title="Logout"
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-red-500 hover:bg-zinc-900 sm:text-sm"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-red-500 hover:bg-zinc-900 sm:px-3 sm:py-2 sm:text-sm"
                 >
                   <LogOut size={14} />
                   <span className="hidden sm:inline">Logout</span>

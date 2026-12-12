@@ -20,6 +20,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { useAuth } from "../../context/authState";
+import { useToast } from "../../context/toastState";
 import {
   getSupabaseClient,
   isGoogleProviderEnabled,
@@ -106,8 +107,8 @@ function AuthPage() {
 
   const [initialOAuth] = useState(() => readOAuthCallbackParams());
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("bruce@demo.com");
+  const [password, setPassword] = useState("12345678");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(
@@ -117,6 +118,7 @@ function AuthPage() {
 
   const navigate = useNavigate();
   const location = useLocation();
+  const toast = useToast();
   const { login, register, loginWithGoogle, isAuthenticated, loading } =
     useAuth();
 
@@ -143,10 +145,15 @@ function AuthPage() {
       try {
         const { supabase, session } =
           await resolveOAuthCallbackSession(callbackKey);
-        await loginWithGoogle(session.access_token);
+        const signedInUser = await loginWithGoogle(session.access_token);
         await supabase.auth.signOut({ scope: "local" }).catch(() => {});
 
         if (ignore) return;
+
+        toast.success(
+          "Signed in with Google",
+          signedInUser?.name ? `Welcome, ${signedInUser.name}!` : ""
+        );
 
         let nextPath = "/";
         try {
@@ -175,7 +182,7 @@ function AuthPage() {
     return () => {
       ignore = true;
     };
-  }, [initialOAuth, loginWithGoogle, navigate]);
+  }, [initialOAuth, loginWithGoogle, navigate, toast]);
 
   const isRegister = mode === "register";
   const passwordValid = password.length >= 6;
@@ -267,9 +274,21 @@ function AuthPage() {
       setError("");
 
       if (isRegister) {
-        await register({ name: trimmedName, email: trimmedEmail, password });
+        const createdUser = await register({
+          name: trimmedName,
+          email: trimmedEmail,
+          password,
+        });
+        toast.success(
+          "Account created!",
+          createdUser?.name ? `Welcome to SyncWatch, ${createdUser.name}!` : ""
+        );
       } else {
-        await login({ email: trimmedEmail, password });
+        const loggedInUser = await login({ email: trimmedEmail, password });
+        toast.success(
+          "Logged in successfully",
+          loggedInUser?.name ? `Welcome back, ${loggedInUser.name}!` : ""
+        );
       }
 
       navigate(redirectTarget || "/", { replace: true });

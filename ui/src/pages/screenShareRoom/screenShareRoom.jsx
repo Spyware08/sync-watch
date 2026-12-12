@@ -25,6 +25,7 @@ import VoiceChatBar from "../../components/VoiceChatBar";
 import JoinRequestsBanner from "../../components/JoinRequestsBanner";
 import WaitingApprovalCard from "../../components/WaitingApprovalCard";
 import socket from "../../api/socket";
+import { useToast } from "../../context/toastState";
 import { useVoiceChat } from "../../hooks/useVoiceChat";
 import { useScreenShare } from "../../hooks/useScreenShare";
 import {
@@ -35,6 +36,7 @@ import {
 function ScreenShareRoom() {
   const { roomId } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const videoContainerRef = useRef(null);
   const screenVideoRef = useRef(null);
@@ -135,6 +137,13 @@ function ScreenShareRoom() {
       setMemberCount(count);
     };
 
+    const handleMemberJoined = ({ name, memberCount: nextCount }) => {
+      toast.join(
+        `${name || "A user"} joined the room`,
+        nextCount ? `${nextCount} viewers in room` : ""
+      );
+    };
+
     const handleRoomError = ({ message }) => {
       closedByServer = true;
       setIsWaitingApproval(false);
@@ -158,6 +167,7 @@ function ScreenShareRoom() {
     socket.on("join-request-denied", handleJoinRequestDenied);
     socket.on("join-requests-updated", handleJoinRequestsUpdated);
     socket.on("member-count", handleMemberCount);
+    socket.on("member-joined", handleMemberJoined);
     socket.on("room-error", handleRoomError);
     socket.on("room-closed", handleRoomClosed);
     socket.on("member-control-updated", handleMemberControlUpdated);
@@ -171,11 +181,12 @@ function ScreenShareRoom() {
       socket.off("join-request-denied", handleJoinRequestDenied);
       socket.off("join-requests-updated", handleJoinRequestsUpdated);
       socket.off("member-count", handleMemberCount);
+      socket.off("member-joined", handleMemberJoined);
       socket.off("room-error", handleRoomError);
       socket.off("room-closed", handleRoomClosed);
       socket.off("member-control-updated", handleMemberControlUpdated);
     };
-  }, [roomId, navigate, syncInitialShareState]);
+  }, [roomId, navigate, toast, syncInitialShareState]);
 
   const activeStream = isSharingLocal ? localStream : remoteStream;
 

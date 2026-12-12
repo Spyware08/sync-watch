@@ -22,6 +22,7 @@ import VoiceChatBar from "../../components/VoiceChatBar";
 import JoinRequestsBanner from "../../components/JoinRequestsBanner";
 import WaitingApprovalCard from "../../components/WaitingApprovalCard";
 import socket from "../../api/socket";
+import { useToast } from "../../context/toastState";
 import { useVoiceChat } from "../../hooks/useVoiceChat";
 import { getYouTubeVideoId } from "../../utils/youtube";
 import {
@@ -32,6 +33,7 @@ import {
 function WatchRoom() {
   const { roomId } = useParams();
   const navigate = useNavigate();
+  const toast = useToast();
 
   // For Cloudinary: HTML video element
   // For YouTube: YouTube player instance
@@ -243,6 +245,13 @@ function WatchRoom() {
       setMemberCount(count);
     };
 
+    const handleMemberJoined = ({ name, memberCount: nextCount }) => {
+      toast.join(
+        `${name || "A user"} joined the room`,
+        nextCount ? `${nextCount} viewers in room` : ""
+      );
+    };
+
     const handleRoomError = ({ message }) => {
       closedByServer = true;
       setIsWaitingApproval(false);
@@ -274,6 +283,7 @@ function WatchRoom() {
     socket.on("sync-seek", handleSyncSeek);
     socket.on("sync-time-update", handleSyncTimeUpdate);
     socket.on("member-count", handleMemberCount);
+    socket.on("member-joined", handleMemberJoined);
     socket.on("room-error", handleRoomError);
     socket.on("room-closed", handleRoomClosed);
     socket.on("member-control-updated", handleMemberControlUpdated);
@@ -294,6 +304,7 @@ function WatchRoom() {
       socket.off("sync-seek", handleSyncSeek);
       socket.off("sync-time-update", handleSyncTimeUpdate);
       socket.off("member-count", handleMemberCount);
+      socket.off("member-joined", handleMemberJoined);
       socket.off("room-error", handleRoomError);
       socket.off("room-closed", handleRoomClosed);
       socket.off("member-control-updated", handleMemberControlUpdated);
@@ -301,6 +312,7 @@ function WatchRoom() {
   }, [
     roomId,
     navigate,
+    toast,
     markSyncing,
     getCurrentTime,
     setCurrentTime,

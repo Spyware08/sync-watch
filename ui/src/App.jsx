@@ -17,6 +17,7 @@ import {
 
 import Navbar from "./components/Navbar";
 import { AuthProvider } from "./context/AuthContext";
+import { ToastProvider } from "./context/ToastContext";
 import { useAuth } from "./context/authState";
 import AuthPage from "./pages/auth/AuthPage";
 import CreateRoom from "./pages/createRoom/createRoom";
@@ -36,7 +37,7 @@ function Home() {
           <button
             type="button"
             onClick={() => navigate("/join-room")}
-            className="cursor-pointer rounded-xl border border-zinc-700 px-3.5 py-2 text-sm font-medium transition hover:border-red-500 hover:bg-zinc-900 sm:px-5 sm:text-base"
+            className="hidden cursor-pointer rounded-xl border border-zinc-700 px-3.5 py-2 text-sm font-medium transition hover:border-red-500 hover:bg-zinc-900 sm:inline-flex sm:px-5 sm:text-base"
           >
             Join Room
           </button>
@@ -257,8 +258,9 @@ function ProtectedRoute({ children }) {
 
 function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <ToastProvider>
+      <AuthProvider>
+        <BrowserRouter>
         <Routes>
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/login" element={<Navigate to="/auth" replace />} />
@@ -333,7 +335,8 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
-    </AuthProvider>
+      </AuthProvider>
+    </ToastProvider>
   );
 }
 
