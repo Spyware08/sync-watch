@@ -6,8 +6,10 @@ import cors from "cors";
 import dotenv from "dotenv";
 import { Server } from "socket.io";
 import "./config/cloudinary.js";
+import { initDb } from "./config/db.js";
 import setupWatchRoomSocket from "./socket/watchRoomSocket.js";
 import videoRoutes from "./route/videoRoutes.js";
+import authRoutes from "./route/authRoutes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,6 +34,7 @@ app.get("/", (req, res) => {
   });
 });
 
+app.use("/api/auth", authRoutes);
 app.use("/api/videos", videoRoutes);
 
 const allowedOrigins = [
@@ -68,4 +71,5 @@ const PORT = process.env.PORT || 5000;
 
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
+  initDb();
 });

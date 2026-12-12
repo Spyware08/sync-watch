@@ -1,3 +1,5 @@
+import { verifyAuthToken } from "../middleware/auth.js";
+
 const rooms = {};
 
 const getRoomList = () =>
@@ -101,8 +103,24 @@ const handleMemberDeparture = (io, roomId, room, socketId, closeMessage) => {
 };
 
 const setupWatchRoomSocket = (io) => {
+  io.use((socket, next) => {
+    const rawToken = socket.handshake.auth?.token;
+    const token = typeof rawToken === "string" ? rawToken.trim() : "";
+
+    if (!token) {
+      return next(new Error("Authentication required"));
+    }
+
+    try {
+      socket.user = verifyAuthToken(token);
+      return next();
+    } catch {
+      return next(new Error("Invalid or expired session token"));
+    }
+  });
+
   io.on("connection", (socket) => {
-    console.log("User connected:", socket.id);
+    console.log("User connected:", socket.id, socket.user?.email || "");
 
     // Send all available rooms
     socket.on("get-rooms", () => {

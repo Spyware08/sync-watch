@@ -13,6 +13,7 @@ import {
 import Navbar from "../../components/Navbar";
 import WaitingApprovalCard from "../../components/WaitingApprovalCard";
 import socket from "../../api/socket";
+import { useAuth } from "../../context/authState";
 
 const GUEST_NAME_STORAGE_KEY = "syncwatch_guest_name";
 
@@ -20,9 +21,9 @@ function JoinRoom() {
   const [roomId, setRoomId] = useState("");
   const [guestName, setGuestName] = useState(() => {
     try {
-      return sessionStorage.getItem(GUEST_NAME_STORAGE_KEY) || "";
+      return sessionStorage.getItem(GUEST_NAME_STORAGE_KEY);
     } catch {
-      return "";
+      return null;
     }
   });
   const [roomFilter, setRoomFilter] = useState("all");
@@ -33,8 +34,11 @@ function JoinRoom() {
   const [rooms, setRooms] = useState([]);
 
   const navigate = useNavigate();
+  const { user } = useAuth();
   const cleanupListenersRef = useRef(null);
   const pendingRoomIdRef = useRef("");
+
+  const resolvedGuestName = guestName ?? user?.name ?? "";
 
   useEffect(() => {
     const handleRoomList = (roomList) => {
@@ -76,7 +80,7 @@ function JoinRoom() {
     if (joining || pendingRoomId) return;
 
     const finalRoomId = targetRoomId.trim();
-    const finalGuestName = guestName.trim() || "Guest";
+    const finalGuestName = resolvedGuestName.trim() || "Guest";
 
     if (!finalRoomId) {
       setError("Please enter a room code");
@@ -398,7 +402,7 @@ function JoinRoom() {
 
             <input
               id="join-guest-name"
-              value={guestName}
+              value={resolvedGuestName}
               maxLength={32}
               onChange={(event) => {
                 setGuestName(event.target.value);

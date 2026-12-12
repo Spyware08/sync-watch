@@ -1,13 +1,24 @@
-import { BrowserRouter, Routes, Route, useNavigate } from "react-router-dom";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import {
   Play,
   Video,
   MonitorUp,
   ArrowRight,
   Mic,
+  Loader2,
 } from "lucide-react";
 
 import Navbar from "./components/Navbar";
+import { AuthProvider } from "./context/AuthContext";
+import { useAuth } from "./context/authState";
+import AuthPage from "./pages/auth/AuthPage";
 import CreateRoom from "./pages/createRoom/createRoom";
 import CreateScreenShare from "./pages/createScreenShare/createScreenShare";
 import JoinRoom from "./pages/joinRoom/joinRoom";
@@ -203,20 +214,126 @@ function Home() {
   );
 }
 
+function ProtectedRoute({ children }) {
+  const { isAuthenticated, loading } = useAuth();
+  const location = useLocation();
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-black text-white">
+        <div className="flex items-center gap-3 text-sm text-zinc-400">
+          <Loader2 size={20} className="animate-spin text-red-500" />
+          <span>Checking session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    const params = new URLSearchParams(location.search);
+    const isOAuthCallback =
+      params.has("code") ||
+      params.has("error") ||
+      location.hash.includes("access_token=") ||
+      location.hash.includes("error=");
+
+    if (isOAuthCallback) {
+      return (
+        <Navigate to={`/auth${location.search}${location.hash}`} replace />
+      );
+    }
+
+    return (
+      <Navigate
+        to="/auth"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
+  }
+
+  return children;
+}
+
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/create-watch-room" element={<CreateRoom />} />
-        <Route path="/create-room" element={<CreateRoom />} />
-        <Route path="/create-screen-share" element={<CreateScreenShare />} />
-        <Route path="/join-room" element={<JoinRoom />} />
-        <Route path="/watch-room/:roomId" element={<WatchRoom />} />
-        <Route path="/room/:roomId" element={<WatchRoom />} />
-        <Route path="/screen-share/:roomId" element={<ScreenShareRoom />} />
-      </Routes>
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/auth" element={<AuthPage />} />
+          <Route path="/login" element={<Navigate to="/auth" replace />} />
+          <Route
+            path="/register"
+            element={<Navigate to="/auth?mode=register" replace />}
+          />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <Home />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/create-watch-room"
+            element={
+              <ProtectedRoute>
+                <CreateRoom />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/create-room"
+            element={
+              <ProtectedRoute>
+                <CreateRoom />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/create-screen-share"
+            element={
+              <ProtectedRoute>
+                <CreateScreenShare />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/join-room"
+            element={
+              <ProtectedRoute>
+                <JoinRoom />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/watch-room/:roomId"
+            element={
+              <ProtectedRoute>
+                <WatchRoom />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/room/:roomId"
+            element={
+              <ProtectedRoute>
+                <WatchRoom />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/screen-share/:roomId"
+            element={
+              <ProtectedRoute>
+                <ScreenShareRoom />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

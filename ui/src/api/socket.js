@@ -7,12 +7,36 @@ const useDevProxy =
   window.location.protocol === "https:" &&
   envBaseUrl.startsWith("http://");
 
+const socketOptions = {
+  autoConnect: false,
+  transports: ["websocket", "polling"],
+};
+
 const socket = useDevProxy
-  ? io({
-      transports: ["websocket", "polling"],
-    })
-  : io(envBaseUrl, {
-      transports: ["websocket", "polling"],
-    });
+  ? io(socketOptions)
+  : io(envBaseUrl, socketOptions);
+
+export function connectSocket(token) {
+  if (!token) return;
+
+  const currentToken = socket.auth?.token || "";
+  if (socket.connected && currentToken === token) {
+    return;
+  }
+
+  socket.auth = { token };
+
+  if (socket.connected) {
+    socket.disconnect();
+  }
+  socket.connect();
+}
+
+export function disconnectSocket() {
+  socket.auth = {};
+  if (socket.connected || socket.active) {
+    socket.disconnect();
+  }
+}
 
 export default socket;
